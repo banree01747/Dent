@@ -1,0 +1,6 @@
+{
+  "name": "Dental Dashboard คปสอ.ดอนพุด",
+  "description": "ระบบแดชบอร์ดติดตามตัวชี้วัดและงานบริการทันตกรรม คปสอ.ดอนพุด จังหวัดสระบุรี เชื่อมต่อข้อมูล MOPH HDC Open Data พร้อมระบบแจ้งเตือนและส่งออกรายงานสุขภาพช่องปาก",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
