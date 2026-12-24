@@ -6,6 +6,7 @@ import {
 import {
   AppointmentStatus,
   DashboardSettings,
+  FacilityUnit,
   File43AuditItem,
   File43PersonErrorRecord,
   FiscalYear,
@@ -83,6 +84,13 @@ export function loadSettings(): DashboardSettings {
         ...def.manualDentureTargets,
         ...(parsed.manualDentureTargets ?? {}),
       },
+      customFacilities: Array.isArray(parsed.customFacilities)
+        ? parsed.customFacilities
+        : [],
+      facilityNameOverrides:
+        parsed.facilityNameOverrides && typeof parsed.facilityNameOverrides === 'object'
+          ? parsed.facilityNameOverrides
+          : {},
       acknowledgedAlerts: Array.isArray(parsed.acknowledgedAlerts)
         ? parsed.acknowledgedAlerts
         : [],
@@ -729,4 +737,20 @@ export function applyWorkspaceSnapshotJson(
         : `รวมข้อมูลเข้ากับเครื่องนี้จากไฟล์ของ "${parsed.exportedByUnit ?? 'ไม่ระบุหน่วย'}" เรียบร้อยแล้ว`,
   };
 }
+
+export function getEffectiveFacilities(settings: DashboardSettings): FacilityUnit[] {
+  const combined = [...DONPHUT_FACILITIES, ...(settings.customFacilities ?? [])];
+  return combined.map((unit) => {
+    const ov = settings.facilityNameOverrides?.[unit.id];
+    const hospcode = settings.hospcodes[unit.id] ?? unit.hospcode;
+    return {
+      ...unit,
+      hospcode,
+      shortName: ov?.shortName || unit.shortName,
+      name: ov?.shortName || unit.name,
+      tambon: ov?.tambon ?? unit.tambon,
+    };
+  });
+}
+
 

@@ -18,7 +18,7 @@ import {
   KpiStatus,
   MonthlyServicePoint,
 } from '../types/dental';
-import { HdcCachedYearData } from './hdcStorage';
+import { getEffectiveFacilities, HdcCachedYearData } from './hdcStorage';
 
 export function evaluateStatus(
   percentage: number,
@@ -92,6 +92,8 @@ export function computeKpis(params: {
 
   const activeExam12Rows = viewMode === 'hosxp' ? hosxpExam12Rows : hdcExam12Rows;
 
+  const effectiveFacilities = getEffectiveFacilities(settings);
+
   return DENTAL_KPI_DEFINITIONS.map((def) => {
     const hdcRawMetrics: KpiFacilityMetric[] =
       yearAdminHdcOverride?.[def.id] ??
@@ -104,7 +106,7 @@ export function computeKpis(params: {
     const targetPct =
       round === 'round1' ? def.round1TargetPct : def.round2TargetPct;
 
-    const facilityBreakdown: FacilityBreakdownComputed[] = DONPHUT_FACILITIES.map(
+    const facilityBreakdown: FacilityBreakdownComputed[] = effectiveFacilities.map(
       (unit) => {
         const hdcFound = hdcRawMetrics.find((m) => m.facilityId === unit.id) ?? {
           facilityId: unit.id,
@@ -267,7 +269,7 @@ export function computeFacilityGapRankings(params: {
   const districtAvgPct =
     kpis.reduce((sum, k) => sum + k.percentage, 0) / kpis.length;
 
-  const rawRankings = DONPHUT_FACILITIES.map((unit) => {
+  const rawRankings = getEffectiveFacilities(settings).map((unit) => {
     let pctSum = 0;
     let passedKpis = 0;
     let worstKpiTitle = '';

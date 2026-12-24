@@ -1,15 +1,20 @@
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
   Database,
   Download,
   Info,
+  Pencil,
+  Plus,
   RefreshCw,
   RotateCcw,
   Save,
   Search,
   SlidersHorizontal,
+  Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import { ChangeEvent, useEffect, useState } from 'react';
 import { DENTAL_KPI_DEFINITIONS, DONPHUT_FACILITIES } from '../data/donphutData';
@@ -17,6 +22,7 @@ import {
   AlertItem,
   DashboardSettings,
   FacilityGapRanking,
+  FacilityUnit,
   FiscalYear,
   HdcCatalogEntry,
   HdcSyncRecord,
@@ -327,6 +333,15 @@ export function PreflightView({
 }: PreflightViewProps) {
   const [draft, setDraft] = useState<DashboardSettings>(settings);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [showAddFacility, setShowAddFacility] = useState(false);
+  const [newUnitName, setNewUnitName] = useState('');
+  const [newUnitTambon, setNewUnitTambon] = useState('');
+  const [newUnitHospcode, setNewUnitHospcode] = useState('');
+  const [newUnitTarget, setNewUnitTarget] = useState('0');
+  const [facilityFormError, setFacilityFormError] = useState<string | null>(null);
+  const [editingUnitId, setEditingUnitId] = useState<string | null>(null);
+  const [editUnitName, setEditUnitName] = useState('');
+  const [editUnitTambon, setEditUnitTambon] = useState('');
   const [backupUnitName, setBackupUnitName] = useState('รพ.ดอนพุด');
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
   const [backupNotice, setBackupNotice] = useState<{
@@ -880,45 +895,323 @@ export function PreflightView({
             </div>
           </div>
 
-          <div className="rounded-lg border border-slate-200 p-4 space-y-2.5">
-            <div className="text-xs font-semibold text-slate-700">
-              รหัสหน่วยบริการและเป้าฟันเทียมผู้สูงอายุ (คน)
-            </div>
-            {DONPHUT_FACILITIES.map((unit) => (
-              <div key={unit.id} className="grid grid-cols-12 items-center gap-2 text-xs">
-                <span className="col-span-5 font-medium text-slate-800 truncate">
-                  {unit.shortName}
-                </span>
-                <input
-                  type="text"
-                  aria-label={`hospcode ${unit.shortName}`}
-                  value={draft.hospcodes[unit.id] ?? unit.hospcode}
-                  onChange={(e) =>
-                    setDraft((p) => ({
-                      ...p,
-                      hospcodes: { ...p.hospcodes, [unit.id]: e.target.value },
-                    }))
-                  }
-                  className="col-span-4 rounded border border-slate-300 px-2 py-1 font-mono text-xs"
-                />
-                <input
-                  type="number"
-                  min={0}
-                  aria-label={`เป้าฟันเทียม ${unit.shortName}`}
-                  value={draft.manualDentureTargets[unit.id] ?? 0}
-                  onChange={(e) =>
-                    setDraft((p) => ({
-                      ...p,
-                      manualDentureTargets: {
-                        ...p.manualDentureTargets,
-                        [unit.id]: Math.max(0, Number(e.target.value) || 0),
-                      },
-                    }))
-                  }
-                  className="col-span-3 rounded border border-slate-300 px-2 py-1 text-right font-mono text-xs"
-                />
+          <div className="rounded-lg border border-slate-200 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-semibold text-slate-700">
+                รหัสหน่วยบริการและเป้าฟันเทียมผู้สูงอายุ (คน)
               </div>
-            ))}
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAddFacility((v) => !v);
+                  setFacilityFormError(null);
+                }}
+                className="inline-flex items-center gap-1 rounded-md border border-indigo-300 bg-indigo-50 px-2.5 py-1 text-[11px] font-medium text-indigo-800 hover:bg-indigo-100 whitespace-nowrap"
+              >
+                {showAddFacility ? (
+                  <>
+                    <X className="h-3 w-3" />
+                    ปิดฟอร์ม
+                  </>
+                ) : (
+                  <>
+                    <Plus className="h-3 w-3" />
+                    เพิ่มหน่วยบริการ
+                  </>
+                )}
+              </button>
+            </div>
+
+            {showAddFacility && (
+              <div className="rounded-lg border border-indigo-200 bg-indigo-50/50 p-3 space-y-2.5">
+                <div className="text-[11px] font-semibold text-indigo-950">
+                  เพิ่มข้อมูลหน่วยบริการใหม่ในเครือข่าย คปสอ.ดอนพุด
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <input
+                    type="text"
+                    value={newUnitName}
+                    onChange={(e) => setNewUnitName(e.target.value)}
+                    placeholder="ชื่อหน่วยบริการ เช่น รพ.สต.ใหม่"
+                    className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:border-indigo-500 focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    value={newUnitTambon}
+                    onChange={(e) => setNewUnitTambon(e.target.value)}
+                    placeholder="ตำบล เช่น ต.ดอนพุด"
+                    className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:border-indigo-500 focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    value={newUnitHospcode}
+                    onChange={(e) => setNewUnitHospcode(e.target.value)}
+                    placeholder="รหัส Hospcode 5 หรือ 9 หลัก"
+                    className="rounded border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs focus:border-indigo-500 focus:outline-none"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    value={newUnitTarget}
+                    onChange={(e) => setNewUnitTarget(e.target.value)}
+                    placeholder="เป้าฟันเทียม (คน)"
+                    className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-right font-mono text-xs focus:border-indigo-500 focus:outline-none"
+                  />
+                </div>
+                {facilityFormError && (
+                  <div className="text-[11px] font-medium text-rose-700">
+                    {facilityFormError}
+                  </div>
+                )}
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAddFacility(false);
+                      setFacilityFormError(null);
+                    }}
+                    className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    ยกเลิก
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const cleanName = newUnitName.trim();
+                      const cleanCode = newUnitHospcode.trim();
+                      if (!cleanName) {
+                        setFacilityFormError('กรุณากรอกชื่อหน่วยบริการ');
+                        return;
+                      }
+                      if (!cleanCode) {
+                        setFacilityFormError('กรุณากรอกรหัส Hospcode');
+                        return;
+                      }
+                      const newId = `custom-${cleanCode.replace(/[^a-zA-Z0-9]/g, '')}-${Date.now().toString(36).slice(-4)}`;
+                      const newUnit: FacilityUnit = {
+                        id: newId,
+                        hospcode: cleanCode,
+                        name: cleanName,
+                        shortName: cleanName,
+                        type: 'hph',
+                        tambon: newUnitTambon.trim() || 'อ.ดอนพุด',
+                        populationTarget: 0,
+                      };
+                      const next: DashboardSettings = {
+                        ...draft,
+                        hospcodes: { ...draft.hospcodes, [newId]: cleanCode },
+                        manualDentureTargets: {
+                          ...draft.manualDentureTargets,
+                          [newId]: Math.max(0, Number(newUnitTarget) || 0),
+                        },
+                        customFacilities: [...(draft.customFacilities ?? []), newUnit],
+                      };
+                      setDraft(next);
+                      onSaveSettings(next);
+                      setSavedNotice(true);
+                      setNewUnitName('');
+                      setNewUnitTambon('');
+                      setNewUnitHospcode('');
+                      setNewUnitTarget('0');
+                      setFacilityFormError(null);
+                      setShowAddFacility(false);
+                    }}
+                    className="inline-flex items-center gap-1 rounded bg-indigo-600 px-3 py-1 text-[11px] font-medium text-white hover:bg-indigo-700"
+                  >
+                    <Check className="h-3 w-3" />
+                    เพิ่มข้อมูล
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-12 items-center gap-2 border-b border-slate-100 pb-1.5 text-[11px] font-medium text-slate-500">
+              <span className="col-span-4">หน่วยบริการ</span>
+              <span className="col-span-3">Hospcode</span>
+              <span className="col-span-3 text-right">เป้าฟันเทียม</span>
+              <span className="col-span-2 text-right">จัดการ</span>
+            </div>
+
+            {(() => {
+              const builtInIds = new Set(DONPHUT_FACILITIES.map((u) => u.id));
+              const combined = [
+                ...DONPHUT_FACILITIES,
+                ...(draft.customFacilities ?? []),
+              ].map((u) => {
+                const ov = draft.facilityNameOverrides?.[u.id];
+                return ov
+                  ? {
+                      ...u,
+                      shortName: ov.shortName || u.shortName,
+                      name: ov.shortName || u.name,
+                      tambon: ov.tambon ?? u.tambon,
+                    }
+                  : u;
+              });
+
+              return combined.map((unit) => {
+                const isCustom = !builtInIds.has(unit.id);
+                const isEditing = editingUnitId === unit.id;
+
+                return (
+                  <div key={unit.id} className="space-y-1.5">
+                    <div className="grid grid-cols-12 items-center gap-2 text-xs">
+                      <div className="col-span-4 min-w-0">
+                        <div className="font-medium text-slate-800 truncate">
+                          {unit.shortName}
+                        </div>
+                        <div className="text-[10px] text-slate-500 truncate">
+                          {unit.tambon}
+                        </div>
+                      </div>
+                      <input
+                        type="text"
+                        aria-label={`hospcode ${unit.shortName}`}
+                        value={draft.hospcodes[unit.id] ?? unit.hospcode}
+                        onChange={(e) =>
+                          setDraft((p) => ({
+                            ...p,
+                            hospcodes: { ...p.hospcodes, [unit.id]: e.target.value },
+                          }))
+                        }
+                        className="col-span-3 rounded border border-slate-300 px-2 py-1 font-mono text-xs"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        aria-label={`เป้าฟันเทียม ${unit.shortName}`}
+                        value={draft.manualDentureTargets[unit.id] ?? 0}
+                        onChange={(e) =>
+                          setDraft((p) => ({
+                            ...p,
+                            manualDentureTargets: {
+                              ...p.manualDentureTargets,
+                              [unit.id]: Math.max(0, Number(e.target.value) || 0),
+                            },
+                          }))
+                        }
+                        className="col-span-3 rounded border border-slate-300 px-2 py-1 text-right font-mono text-xs tabular-nums"
+                      />
+                      <div className="col-span-2 flex items-center justify-end gap-1">
+                        <button
+                          type="button"
+                          title="แก้ไขชื่อหน่วยบริการ"
+                          aria-label={`แก้ไข ${unit.shortName}`}
+                          onClick={() => {
+                            if (isEditing) {
+                              setEditingUnitId(null);
+                            } else {
+                              setEditingUnitId(unit.id);
+                              setEditUnitName(unit.shortName);
+                              setEditUnitTambon(unit.tambon);
+                            }
+                          }}
+                          className={`rounded p-1 transition-colors ${
+                            isEditing
+                              ? 'bg-indigo-100 text-indigo-700'
+                              : 'text-slate-500 hover:bg-slate-100 hover:text-indigo-700'
+                          }`}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        {isCustom && (
+                          <button
+                            type="button"
+                            title="ลบหน่วยบริการนี้"
+                            aria-label={`ลบ ${unit.shortName}`}
+                            onClick={() => {
+                              const nextHospcodes = { ...draft.hospcodes };
+                              delete nextHospcodes[unit.id];
+                              const nextTargets = { ...draft.manualDentureTargets };
+                              delete nextTargets[unit.id];
+                              const next: DashboardSettings = {
+                                ...draft,
+                                hospcodes: nextHospcodes,
+                                manualDentureTargets: nextTargets,
+                                customFacilities: (draft.customFacilities ?? []).filter(
+                                  (f) => f.id !== unit.id,
+                                ),
+                              };
+                              setDraft(next);
+                              onSaveSettings(next);
+                              setSavedNotice(true);
+                            }}
+                            className="rounded p-1 text-slate-500 hover:bg-rose-50 hover:text-rose-700 transition-colors"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {isEditing && (
+                      <div className="flex flex-wrap items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-2">
+                        <input
+                          type="text"
+                          value={editUnitName}
+                          onChange={(e) => setEditUnitName(e.target.value)}
+                          placeholder="ชื่อหน่วยบริการ"
+                          className="flex-1 min-w-[120px] rounded border border-slate-300 bg-white px-2 py-1 text-xs focus:border-indigo-500 focus:outline-none"
+                        />
+                        <input
+                          type="text"
+                          value={editUnitTambon}
+                          onChange={(e) => setEditUnitTambon(e.target.value)}
+                          placeholder="ตำบล"
+                          className="w-28 rounded border border-slate-300 bg-white px-2 py-1 text-xs focus:border-indigo-500 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const cleanName = editUnitName.trim();
+                            if (!cleanName) return;
+                            const next: DashboardSettings = isCustom
+                              ? {
+                                  ...draft,
+                                  customFacilities: (draft.customFacilities ?? []).map((f) =>
+                                    f.id === unit.id
+                                      ? {
+                                          ...f,
+                                          shortName: cleanName,
+                                          name: cleanName,
+                                          tambon: editUnitTambon.trim() || f.tambon,
+                                        }
+                                      : f,
+                                  ),
+                                }
+                              : {
+                                  ...draft,
+                                  facilityNameOverrides: {
+                                    ...(draft.facilityNameOverrides ?? {}),
+                                    [unit.id]: {
+                                      shortName: cleanName,
+                                      tambon: editUnitTambon.trim() || unit.tambon,
+                                    },
+                                  },
+                                };
+                            setDraft(next);
+                            onSaveSettings(next);
+                            setEditingUnitId(null);
+                            setSavedNotice(true);
+                          }}
+                          className="inline-flex items-center gap-1 rounded bg-indigo-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-indigo-700"
+                        >
+                          <Check className="h-3 w-3" />
+                          บันทึกชื่อ
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingUnitId(null)}
+                          className="rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-600 hover:bg-slate-100"
+                        >
+                          ยกเลิก
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              });
+            })()}
           </div>
         </div>
       </section>

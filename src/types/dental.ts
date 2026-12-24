@@ -240,6 +240,8 @@ export interface DashboardSettings {
   tableMappings: Record<string, string>;
   columnMappings: Record<string, HdcColumnMapping>;
   manualDentureTargets: Record<string, number>;
+  customFacilities?: FacilityUnit[];
+  facilityNameOverrides?: Record<string, { shortName: string; tambon?: string }>;
   acknowledgedAlerts: string[];
   lastSyncAt: string | null;
   lastSyncStatus: 'idle' | 'connected' | 'partial' | 'fallback';

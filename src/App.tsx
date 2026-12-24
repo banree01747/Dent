@@ -57,6 +57,7 @@ import {
 import { exportDentalExcelReport } from './utils/exportReport';
 import {
   getDefaultSettings,
+  getEffectiveFacilities,
   HdcCachedYearData,
   loadAdminHdcOverrides,
   loadAdminPpfsOverrides,
@@ -352,13 +353,18 @@ export default function App() {
     [computedKpis],
   );
 
+  const effectiveFacilities = useMemo(
+    () => getEffectiveFacilities(settings),
+    [settings],
+  );
+
   const scopeLabel = useMemo(() => {
     if (selectedFacility === 'cup-all') return 'คปสอ.ดอนพุด (ทั้งหมด)';
     return (
-      DONPHUT_FACILITIES.find((f) => f.id === selectedFacility)?.shortName ??
+      effectiveFacilities.find((f) => f.id === selectedFacility)?.shortName ??
       'คปสอ.ดอนพุด'
     );
-  }, [selectedFacility]);
+  }, [selectedFacility, effectiveFacilities]);
 
   const handleSyncHdc = async () => {
     setIsSyncing(true);
@@ -830,9 +836,9 @@ export default function App() {
                 className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none"
               >
                 <option value="cup-all">ภาพรวม คปสอ.ดอนพุด (ทุกหน่วย)</option>
-                {DONPHUT_FACILITIES.map((unit) => (
+                {effectiveFacilities.map((unit) => (
                   <option key={unit.id} value={unit.id}>
-                    {unit.shortName} ({settings.hospcodes[unit.id] ?? unit.hospcode})
+                    {unit.shortName} ({unit.hospcode})
                   </option>
                 ))}
               </select>
