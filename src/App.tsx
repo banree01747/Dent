@@ -1,11 +1,14 @@
 import {
   AlertTriangle,
   BellRing,
+  CheckCircle2,
+  Database,
   Download,
   FileText,
   Menu,
   Printer,
   RefreshCw,
+  WifiOff,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { AlertCenterView, PreflightView } from './components/AlertsAndPreflightView';
@@ -555,6 +558,61 @@ export default function App() {
                 <p className="mt-0.5 text-xs text-slate-500">
                   {currentMeta.subtitle} · {dateStr} {timeStr}
                 </p>
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('preflight')}
+                    className={`inline-flex items-center gap-1.5 font-medium hover:underline whitespace-nowrap shrink-0 transition-colors ${
+                      isSyncing
+                        ? 'text-indigo-700'
+                        : settings.lastSyncStatus === 'connected'
+                          ? 'text-emerald-700'
+                          : settings.lastSyncStatus === 'partial'
+                            ? 'text-amber-700'
+                            : settings.lastSyncStatus === 'fallback'
+                              ? 'text-rose-700'
+                              : 'text-slate-600'
+                    }`}
+                  >
+                    {isSyncing ? (
+                      <RefreshCw className="h-3.5 w-3.5 animate-spin shrink-0" aria-hidden="true" />
+                    ) : settings.lastSyncStatus === 'connected' ? (
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    ) : settings.lastSyncStatus === 'partial' ? (
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    ) : settings.lastSyncStatus === 'fallback' ? (
+                      <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <Database className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>
+                      {isSyncing
+                        ? 'HDC: กำลังเชื่อมต่อข้อมูล...'
+                        : settings.lastSyncStatus === 'connected'
+                          ? 'HDC: เชื่อมต่อแล้ว'
+                          : settings.lastSyncStatus === 'partial'
+                            ? 'HDC: เชื่อมต่อบางส่วน (ไม่พบแถว อ.ดอนพุด บางตาราง)'
+                            : settings.lastSyncStatus === 'fallback'
+                              ? 'HDC: เชื่อมต่อไม่ได้ (ใช้ข้อมูลสำรอง)'
+                              : 'HDC: ยังไม่ได้ซิงค์ (แสดงข้อมูลฐานอ้างอิง)'}
+                    </span>
+                  </button>
+                  {settings.lastSyncAt && !isSyncing && (
+                    <>
+                      <span className="text-slate-300" aria-hidden="true">
+                        ·
+                      </span>
+                      <span className="font-mono text-slate-500 tabular-nums whitespace-nowrap">
+                        อัปเดตล่าสุด{' '}
+                        {new Date(settings.lastSyncAt).toLocaleTimeString('th-TH', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}{' '}
+                        น.
+                      </span>
+                    </>
+                  )}
+                </div>
               </div>
             </div>
 
