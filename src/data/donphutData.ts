@@ -69,7 +69,7 @@ export const DENTAL_KPI_DEFINITIONS: DentalKpiDefinition[] = [
     round2TargetPct: 75,
     subLabelA: 'ฟันดี',
     subLabelB: 'มีฟันผุ',
-    defaultTableName: 's_dental_caries_free_05',
+    defaultTableName: 's_dental_caries_free',
     description: 'ร้อยละของเด็กอายุ 0–5 ปี ที่ได้รับการตรวจช่องปากและปราศจากฟันผุ',
   },
   {
@@ -105,7 +105,7 @@ export const DENTAL_KPI_DEFINITIONS: DentalKpiDefinition[] = [
     minCoveragePct: 35,
     subLabelA: 'ฟันดี',
     subLabelB: 'มีฟันผุ',
-    defaultTableName: 's_dental_caries_free_12',
+    defaultTableName: 's_dental_12',
     description: 'ร้อยละเด็กอายุ 12 ปี ปราศจากฟันผุ (ต้องตรวจกลุ่มเป้าหมายอย่างน้อย 35%)',
   },
   {

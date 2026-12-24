@@ -6,19 +6,24 @@ import {
   Download,
   FileText,
   Menu,
+  MessageSquareText,
   Printer,
   RefreshCw,
   WifiOff,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { AdminPanelView } from './components/AdminPanelView';
 import { AlertCenterView, PreflightView } from './components/AlertsAndPreflightView';
 import { DrilldownModal } from './components/DrilldownModal';
 import { DualSourceReconcileView } from './components/DualSourceReconcileView';
 import { ExecutiveSummaryView } from './components/ExecutiveSummaryView';
 import { FacilityComparisonTable } from './components/FacilityComparisonTable';
 import { KpiCard } from './components/KpiCard';
+import { LineSummaryModal } from './components/LineSummaryModal';
 import { MonthlyChart } from './components/MonthlyChart';
+import { RoundCountdownBar } from './components/RoundCountdownBar';
 import { Sidebar } from './components/Sidebar';
+import { SqlLibraryView } from './components/SqlLibraryView';
 import { PpfsView, TargetsView } from './components/TargetsAndPpfsView';
 import { ThreeYearTrendChart } from './components/ThreeYearTrendChart';
 import {
@@ -53,6 +58,8 @@ import { exportDentalExcelReport } from './utils/exportReport';
 import {
   getDefaultSettings,
   HdcCachedYearData,
+  loadAdminHdcOverrides,
+  loadAdminPpfsOverrides,
   loadCustomTargets,
   loadHdcCache,
   loadHosxpOverrides,
@@ -64,6 +71,8 @@ import {
   loadUploadedAuditItems,
   loadUploadedPersonErrors,
   normalizeHdcRowsToFacilityMetrics,
+  saveAdminHdcOverrides,
+  saveAdminPpfsOverrides,
   saveCustomTargets,
   saveHdcCache,
   saveHosxpOverrides,
@@ -112,11 +121,19 @@ const SECTION_META: Record<NavSectionId, { title: string; subtitle: string }> = 
   },
   executive: {
     title: 'รายงานสรุปผู้บริหาร (Executive Summary A4)',
-    subtitle: 'สรุปภาพรวม คปสอ.ดอนพุด พร้อมกราฟและตารางเทียบ รพ.สต. สำหรับพิมพ์ PDF',
+    subtitle: 'สรุปภาพรวม คปสอ.ดอนพุด Error Code 01–50 พร้อมช่องลงนามผู้บริหารสำหรับพิมพ์ PDF',
+  },
+  sql_library: {
+    title: 'คลังคำสั่ง SQL Query (HOSxP & JHCIS)',
+    subtitle: 'คัดลอกคำสั่ง SQL ดึงข้อมูล 43 แฟ้มและกลุ่มเป้าหมายพร้อมคำอธิบายคอลัมน์',
   },
   preflight: {
     title: 'ตรวจก่อนใช้ & ตั้งค่าการเชื่อมต่อ HDC',
-    subtitle: 'ค้นหาตาราง HDC จับคู่คอลัมน์ JSON กำหนดรหัสหน่วยบริการ และแชร์โปรไฟล์ JSON',
+    subtitle: 'ค้นหาตาราง HDC จับคู่คอลัมน์ JSON กำหนดรหัสหน่วยบริการ และแชร์ไฟล์สำรองข้อมูลกลาง',
+  },
+  admin: {
+    title: 'ผู้ดูแลระบบ (Admin)',
+    subtitle: 'แก้ไขตัวเลขตัวชี้วัด ข้อมูล PPFS ทันตกรรม รหัสตาราง MOPH HDC และแก้ไข Error API',
   },
 };
 
@@ -161,6 +178,12 @@ export default function App() {
   const [hosxpOverrides, setHosxpOverrides] = useState<
     Partial<Record<FiscalYear, Record<string, KpiFacilityMetric[]>>>
   >(() => loadHosxpOverrides());
+  const [adminHdcOverrides, setAdminHdcOverrides] = useState<
+    Partial<Record<FiscalYear, Record<string, KpiFacilityMetric[]>>>
+  >(() => loadAdminHdcOverrides());
+  const [adminPpfsOverrides, setAdminPpfsOverrides] = useState(() =>
+    loadAdminPpfsOverrides(),
+  );
   const [importedTargets, setImportedTargets] = useState<TargetPersonRecord[]>(() =>
     loadImportedTargets(),
   );
@@ -192,6 +215,29 @@ export default function App() {
     kpi: DentalKpiComputed;
     mode: 'all' | 'pending';
   } | null>(null);
+  const [lineModalOpen, setLineModalOpen] = useState(false);
+
+  const activePpfsActivities = adminPpfsOverrides ?? PPFS_ACTIVITIES;
+
+  const handleReloadWorkspace = () => {
+    setSettings(loadSettings());
+    setHdcCache(loadHdcCache());
+    setHosxpOverrides(loadHosxpOverrides());
+    setAdminHdcOverrides(loadAdminHdcOverrides());
+    setAdminPpfsOverrides(loadAdminPpfsOverrides());
+    setImportedTargets(loadImportedTargets());
+    setCustomTargets(loadCustomTargets());
+    setTargetAppointments(loadTargetAppointments());
+    setResolvedAuditIds(loadResolvedAuditIds());
+    const nextUploadedAudits = loadUploadedAuditItems();
+    const nextUploadedPersonErrors = loadUploadedPersonErrors();
+    setUploadedAuditItems(nextUploadedAudits);
+    setUploadedPersonErrors(nextUploadedPersonErrors);
+    setIsUploadedAuditSource(
+      nextUploadedAudits.length > 0 || nextUploadedPersonErrors.length > 0,
+    );
+    setResolvedPersonErrorIds(loadResolvedPersonErrorIds());
+  };
 
   const [nowDate, setNowDate] = useState(() => new Date());
   useEffect(() => {
@@ -253,8 +299,18 @@ export default function App() {
         settings,
         hdcCache,
         hosxpOverrides,
+        adminHdcOverrides,
       }),
-    [fiscalYear, selectedFacility, round, viewMode, settings, hdcCache, hosxpOverrides],
+    [
+      fiscalYear,
+      selectedFacility,
+      round,
+      viewMode,
+      settings,
+      hdcCache,
+      hosxpOverrides,
+      adminHdcOverrides,
+    ],
   );
 
   const facilityRankings = useMemo(
@@ -477,7 +533,7 @@ export default function App() {
       kpis: computedKpis,
       facilities: DONPHUT_FACILITIES,
       alerts,
-      ppfs: PPFS_ACTIVITIES,
+      ppfs: activePpfsActivities,
       targets: allTargets,
     });
   };
@@ -635,6 +691,14 @@ export default function App() {
               >
                 <FileText className="h-3.5 w-3.5" />
                 สรุปผู้บริหาร A4
+              </button>
+              <button
+                type="button"
+                onClick={() => setLineModalOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800 hover:bg-emerald-100 transition-colors whitespace-nowrap"
+              >
+                <MessageSquareText className="h-3.5 w-3.5" />
+                สรุปส่ง LINE
               </button>
               <button
                 type="button"
@@ -830,6 +894,15 @@ export default function App() {
                 </span>
               </div>
 
+              <RoundCountdownBar
+                fiscalYear={fiscalYear}
+                round={round}
+                scopeLabel={scopeLabel}
+                kpis={computedKpis}
+                nowDate={nowDate}
+                onSelectKpi={(kpi) => setDrilldownState({ kpi, mode: 'pending' })}
+              />
+
               {viewMode === 'reconcile' ? (
                 <DualSourceReconcileView
                   kpis={computedKpis}
@@ -980,7 +1053,7 @@ export default function App() {
 
           {activeSection === 'ppfs' && (
             <PpfsView
-              activities={PPFS_ACTIVITIES}
+              activities={activePpfsActivities}
               selectedFacility={selectedFacility}
               auditItems={activeAuditItems}
               resolvedAuditIds={resolvedAuditIds}
@@ -1018,7 +1091,22 @@ export default function App() {
               dateStr={dateStr}
               kpis={computedKpis}
               rankings={facilityRankings}
-              ppfs={PPFS_ACTIVITIES}
+              ppfs={activePpfsActivities}
+              selectedFacility={selectedFacility}
+              personErrorRecords={activePersonErrorRecords}
+              resolvedPersonErrorIds={resolvedPersonErrorIds}
+              onOpenLineSummary={() => setLineModalOpen(true)}
+            />
+          )}
+
+          {activeSection === 'sql_library' && (
+            <SqlLibraryView
+              onNavigateToSection={(section, openReconcile) => {
+                setActiveSection(section);
+                if (openReconcile) {
+                  setViewMode('reconcile');
+                }
+              }}
             />
           )}
 
@@ -1031,6 +1119,73 @@ export default function App() {
               onSyncHdc={handleSyncHdc}
               onSaveSettings={handleSaveSettings}
               onResetDefaults={handleResetSettings}
+              onReloadWorkspace={handleReloadWorkspace}
+              onOpenAdmin={() => setActiveSection('admin')}
+            />
+          )}
+
+          {activeSection === 'admin' && (
+            <AdminPanelView
+              fiscalYear={fiscalYear}
+              settings={settings}
+              syncRecords={currentSyncRecords}
+              isSyncing={isSyncing}
+              hdcCache={hdcCache}
+              hosxpOverrides={hosxpOverrides}
+              adminHdcOverrides={adminHdcOverrides}
+              ppfsActivities={activePpfsActivities}
+              hasPpfsOverrides={Boolean(adminPpfsOverrides)}
+              onSyncHdc={handleSyncHdc}
+              onSaveSettings={handleSaveSettings}
+              onSaveAdminHdcOverride={(yr, kpiId, rows) => {
+                const next = {
+                  ...adminHdcOverrides,
+                  [yr]: { ...(adminHdcOverrides[yr] ?? {}), [kpiId]: rows },
+                };
+                setAdminHdcOverrides(next);
+                saveAdminHdcOverrides(next);
+              }}
+              onSaveHosxpOverride={(yr, kpiId, rows) => {
+                const next = {
+                  ...hosxpOverrides,
+                  [yr]: { ...(hosxpOverrides[yr] ?? {}), [kpiId]: rows },
+                };
+                setHosxpOverrides(next);
+                saveHosxpOverrides(next);
+              }}
+              onResetKpiOverride={(yr, source, kpiId) => {
+                if (source === 'hdc') {
+                  const next = { ...adminHdcOverrides };
+                  if (kpiId && next[yr]) {
+                    const copyYear = { ...next[yr] };
+                    delete copyYear[kpiId];
+                    next[yr] = copyYear;
+                  } else {
+                    delete next[yr];
+                  }
+                  setAdminHdcOverrides(next);
+                  saveAdminHdcOverrides(next);
+                } else {
+                  const next = { ...hosxpOverrides };
+                  if (kpiId && next[yr]) {
+                    const copyYear = { ...next[yr] };
+                    delete copyYear[kpiId];
+                    next[yr] = copyYear;
+                  } else {
+                    delete next[yr];
+                  }
+                  setHosxpOverrides(next);
+                  saveHosxpOverrides(next);
+                }
+              }}
+              onSavePpfsOverrides={(next) => {
+                setAdminPpfsOverrides(next);
+                saveAdminPpfsOverrides(next);
+              }}
+              onResetPpfsOverrides={() => {
+                setAdminPpfsOverrides(null);
+                saveAdminPpfsOverrides(null);
+              }}
             />
           )}
         </div>
@@ -1045,6 +1200,22 @@ export default function App() {
           setDrilldownState(null);
           setActiveSection('targets');
         }}
+      />
+
+      <LineSummaryModal
+        open={lineModalOpen}
+        onClose={() => setLineModalOpen(false)}
+        fiscalYear={fiscalYear}
+        round={round}
+        scopeLabel={scopeLabel}
+        selectedFacility={selectedFacility}
+        dateStr={dateStr}
+        nowDate={nowDate}
+        kpis={computedKpis}
+        rankings={facilityRankings}
+        ppfs={activePpfsActivities}
+        personErrorRecords={activePersonErrorRecords}
+        resolvedPersonErrorIds={resolvedPersonErrorIds}
       />
     </div>
   );

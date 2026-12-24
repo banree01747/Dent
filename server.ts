@@ -33,6 +33,7 @@ interface CatalogTableEntry {
   tableName: string;
   title: string;
   category: string;
+  verifiedLive?: boolean;
   suggestedColumns: {
     hospcode: string;
     numerator: string;
@@ -41,85 +42,86 @@ interface CatalogTableEntry {
   source: 'live_moph' | 'curated_moph';
 }
 
+const MOPH_REQUEST_HEADERS = {
+  'Content-Type': 'application/json',
+  Accept: 'application/json',
+  'User-Agent':
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+};
+
 const CURATED_DENTAL_CATALOG: CatalogTableEntry[] = [
   {
+    tableName: 's_dental_caries_free',
+    title: 'ร้อยละเด็กปราศจากฟันผุ (Caries Free — ยืนยันใช้งานได้จริง)',
+    category: 'เด็กปฐมวัย / วัยเรียน',
+    verifiedLive: true,
+    suggestedColumns: { hospcode: 'hospcode', numerator: 'result', denominator: 'target' },
+    source: 'curated_moph',
+  },
+  {
+    tableName: 's_dental_12',
+    title: 'บริการสุขภาพช่องปากและฟันเด็กอายุ 12 ปี (ยืนยันใช้งานได้จริง)',
+    category: 'เด็กวัยเรียน 6–12 ปี',
+    verifiedLive: true,
+    suggestedColumns: { hospcode: 'hospcode', numerator: 'result', denominator: 'target' },
+    source: 'curated_moph',
+  },
+  {
     tableName: 's_dental_caries_free_05',
-    title: 'ร้อยละเด็กอายุ 0–5 ปี ปราศจากฟันผุ (Caries Free)',
+    title: 'ร้อยละเด็กอายุ 0–5 ปี ปราศจากฟันผุ (ตรวจสอบชื่อตารางในพื้นที่)',
     category: 'เด็กปฐมวัย 0–5 ปี',
+    verifiedLive: false,
     suggestedColumns: { hospcode: 'hospcode', numerator: 'result', denominator: 'target' },
     source: 'curated_moph',
   },
   {
     tableName: 's_dental_exam_05',
-    title: 'ร้อยละเด็กอายุ 0–5 ปี ได้รับการตรวจสุขภาพช่องปาก',
+    title: 'ร้อยละเด็กอายุ 0–5 ปี ได้รับการตรวจสุขภาพช่องปาก (ตรวจสอบชื่อตาราง)',
     category: 'เด็กปฐมวัย 0–5 ปี',
+    verifiedLive: false,
     suggestedColumns: { hospcode: 'hospcode', numerator: 'result', denominator: 'target' },
     source: 'curated_moph',
   },
   {
     tableName: 's_dental_fluoride_05',
-    title: 'ร้อยละเด็กอายุ 0–5 ปี ได้รับบริการทาฟลูออไรด์วาร์นิช',
+    title: 'ร้อยละเด็กอายุ 0–5 ปี ได้รับบริการทาฟลูออไรด์วาร์นิช (ตรวจสอบชื่อตาราง)',
     category: 'เด็กปฐมวัย 0–5 ปี',
-    suggestedColumns: { hospcode: 'hospcode', numerator: 'result', denominator: 'target' },
-    source: 'curated_moph',
-  },
-  {
-    tableName: 's_dental_caries_free_12',
-    title: 'ร้อยละเด็กอายุ 12 ปี ปราศจากฟันผุ (Caries Free)',
-    category: 'เด็กวัยเรียน 6–12 ปี',
-    suggestedColumns: { hospcode: 'hospcode', numerator: 'result', denominator: 'target' },
-    source: 'curated_moph',
-  },
-  {
-    tableName: 's_dental_exam_12',
-    title: 'ร้อยละเด็กอายุ 12 ปี ได้รับการตรวจสุขภาพช่องปาก',
-    category: 'เด็กวัยเรียน 6–12 ปี',
+    verifiedLive: false,
     suggestedColumns: { hospcode: 'hospcode', numerator: 'result', denominator: 'target' },
     source: 'curated_moph',
   },
   {
     tableName: 's_dental_sealant',
-    title: 'ร้อยละเด็กอายุ 6–12 ปี ได้รับบริการเคลือบหลุมร่องฟันกรามถาวรซี่ที่ 1',
+    title: 'ร้อยละเด็กอายุ 6–12 ปี เคลือบหลุมร่องฟัน (ตรวจสอบชื่อตาราง)',
     category: 'เด็กวัยเรียน 6–12 ปี',
-    suggestedColumns: { hospcode: 'hospcode', numerator: 'result', denominator: 'target' },
-    source: 'curated_moph',
-  },
-  {
-    tableName: 's_dental_service_6_12',
-    title: 'ความครอบคลุมบริการทันตกรรมเด็กวัยเรียน 6–12 ปี',
-    category: 'เด็กวัยเรียน 6–12 ปี',
+    verifiedLive: false,
     suggestedColumns: { hospcode: 'hospcode', numerator: 'result', denominator: 'target' },
     source: 'curated_moph',
   },
   {
     tableName: 's_dental_denture',
-    title: 'บริการใส่ฟันเทียมถอดได้ในผู้สูงอายุ',
+    title: 'บริการใส่ฟันเทียมถอดได้ในผู้สูงอายุ (ตรวจสอบชื่อตาราง)',
     category: 'ผู้สูงอายุ',
+    verifiedLive: false,
     suggestedColumns: { hospcode: 'hospcode', numerator: 'result', denominator: 'target' },
     source: 'curated_moph',
   },
   {
     tableName: 's_dental_access',
-    title: 'อัตราการเข้าถึงบริการทันตกรรมประชาชนทุกสิทธิการรักษา',
+    title: 'อัตราการเข้าถึงบริการทันตกรรมทุกสิทธิ (ตรวจสอบชื่อตาราง)',
     category: 'การเข้าถึงบริการ',
+    verifiedLive: false,
     suggestedColumns: { hospcode: 'hospcode', numerator: 'visit', denominator: 'target' },
     source: 'curated_moph',
   },
-  {
-    tableName: 's_dental_anc',
-    title: 'ร้อยละหญิงตั้งครรภ์ได้รับบริการตรวจและขูดหินน้ำลาย',
-    category: 'หญิงตั้งครรภ์ / PPFS',
-    suggestedColumns: { hospcode: 'hospcode', numerator: 'result', denominator: 'target' },
-    source: 'curated_moph',
-  },
-  {
-    tableName: 's_oral_cancer_screen',
-    title: 'ร้อยละผู้สูงอายุได้รับการตรวจคัดกรองรอยโรคก่อนมะเร็งช่องปาก',
-    category: 'ผู้สูงอายุ / PPFS',
-    suggestedColumns: { hospcode: 'hospcode', numerator: 'result', denominator: 'target' },
-    source: 'curated_moph',
-  },
 ];
+
+// แคชผลลัพธ์ชั่วคราว 5 นาทีในหน่วยความจำ ลดการชน Rate Limit (HTTP 429) ของ MOPH Open Data
+const HDC_CACHE_TTL_MS = 5 * 60 * 1000;
+const hdcMemoryCache = new Map<
+  string,
+  { cachedAt: number; result: { ok: boolean; status: number; rows: HdcRawRow[]; error?: string } }
+>();
 
 function isValidTableName(name: unknown): name is string {
   return typeof name === 'string' && /^[a-zA-Z0-9_]{2,80}$/.test(name.trim());
@@ -134,10 +136,38 @@ function filterDonPhutRecords(rows: HdcRawRow[], districtPrefix: string, hospcod
   return rows.filter((row) => {
     const area = String(row.areacode ?? row.ampurcode ?? row.tamboncode ?? '').trim();
     const hosp = String(row.hospcode ?? '').trim();
-    const matchesArea = area.startsWith(districtPrefix);
+    const matchesArea = districtPrefix.length > 0 && area.startsWith(districtPrefix);
     const matchesHosp = hosp.length > 0 && codeSet.has(hosp);
     return matchesArea || matchesHosp;
   });
+}
+
+function parseMophErrorMessage(status: number, rawText: string, tableName: string): string {
+  const trimmed = rawText.trim();
+  const isCloudflareChallenge =
+    trimmed.toLowerCase().includes('just a moment') ||
+    trimmed.toLowerCase().includes('cloudflare') ||
+    trimmed.startsWith('<!doctype html') ||
+    trimmed.startsWith('<html');
+
+  if (status === 429 || (isCloudflareChallenge && status >= 400)) {
+    return 'MOPH Open Data จำกัดการเรียกชั่วคราว (HTTP 429) — รอ 10–15 วินาทีแล้วลองซิงค์ใหม่';
+  }
+
+  try {
+    const parsed = JSON.parse(trimmed) as { message?: string; error?: string };
+    const msg = parsed.message || parsed.error;
+    if (msg) {
+      if (msg.includes('ไม่พบรายงาน')) {
+        return `ไม่พบตาราง "${tableName}" บน MOPH Open Data (HTTP ${status}) — แก้ชื่อตารางหรือกรอกข้อมูลในหน้าผู้ดูแลระบบ`;
+      }
+      return `${msg} (HTTP ${status})`;
+    }
+  } catch {
+    // non-JSON response
+  }
+
+  return `MOPH HDC API ตอบกลับ HTTP ${status}`;
 }
 
 async function fetchHdcReport(params: {
@@ -146,50 +176,76 @@ async function fetchHdcReport(params: {
   province: string;
   limit?: number;
   offset?: number;
+  skipCache?: boolean;
 }): Promise<{ ok: boolean; status: number; rows: HdcRawRow[]; error?: string }> {
+  const cleanTable = params.tableName.trim();
+  const cleanYear = params.year.trim();
+  const cleanProvince = params.province.trim();
+  const cacheKey = `${cleanTable}:${cleanYear}:${cleanProvince}`;
+
+  if (!params.skipCache) {
+    const cached = hdcMemoryCache.get(cacheKey);
+    if (cached && Date.now() - cached.cachedAt < HDC_CACHE_TTL_MS && cached.result.ok) {
+      return cached.result;
+    }
+  }
+
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 9000);
+  const timeout = setTimeout(() => controller.abort(), 10000);
 
   try {
     const response = await fetch(MOPH_OPENDATA_URL, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
+      headers: MOPH_REQUEST_HEADERS,
       body: JSON.stringify({
-        tableName: params.tableName.trim(),
-        year: params.year.trim(),
-        province: params.province.trim(),
+        tableName: cleanTable,
+        year: cleanYear,
+        province: cleanProvince,
         type: 'json',
-        limit: params.limit ?? 1500,
+        limit: params.limit ?? 2000,
         offset: params.offset ?? 0,
       }),
       signal: controller.signal,
     });
 
     clearTimeout(timeout);
+    const rawText = await response.text();
 
     if (!response.ok) {
       return {
         ok: false,
         status: response.status,
         rows: [],
-        error: `MOPH HDC API returned HTTP ${response.status}`,
+        error: parseMophErrorMessage(response.status, rawText, cleanTable),
       };
     }
 
-    const payload = await response.json();
+    if (
+      rawText.trim().toLowerCase().startsWith('<!doctype html') ||
+      rawText.trim().toLowerCase().includes('just a moment')
+    ) {
+      return {
+        ok: false,
+        status: 429,
+        rows: [],
+        error: 'MOPH Open Data แสดงหน้าตรวจสอบอัตโนมัติ (Cloudflare) — รอสักครู่แล้วลองใหม่',
+      };
+    }
+
+    const payload = JSON.parse(rawText);
     const rows: HdcRawRow[] = Array.isArray(payload)
       ? payload
       : Array.isArray((payload as { data?: unknown })?.data)
         ? ((payload as { data: HdcRawRow[] }).data)
         : [];
 
-    return { ok: true, status: response.status, rows };
+    const result = { ok: true, status: response.status, rows };
+    hdcMemoryCache.set(cacheKey, { cachedAt: Date.now(), result });
+    return result;
   } catch (err) {
     clearTimeout(timeout);
-    const message = err instanceof Error ? err.message : 'Network error connecting to MOPH Open Data';
+    const message =
+      err instanceof Error ? err.message : 'ไม่สามารถเชื่อมต่อ MOPH Open Data ได้';
     return { ok: false, status: 502, rows: [], error: message };
   }
 }
@@ -199,10 +255,18 @@ async function fetchLiveMophCatalog(): Promise<{ liveEntries: CatalogTableEntry[
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 5000);
     try {
-      const resp = await fetch(url, { headers: { Accept: 'application/json' }, signal: controller.signal });
+      const resp = await fetch(url, {
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': MOPH_REQUEST_HEADERS['User-Agent'],
+        },
+        signal: controller.signal,
+      });
       clearTimeout(timeout);
       if (!resp.ok) continue;
-      const json = await resp.json();
+      const text = await resp.text();
+      if (text.trim().toLowerCase().startsWith('<!doctype html')) continue;
+      const json = JSON.parse(text);
       const arr = Array.isArray(json)
         ? json
         : Array.isArray((json as { data?: unknown })?.data)
@@ -210,14 +274,14 @@ async function fetchLiveMophCatalog(): Promise<{ liveEntries: CatalogTableEntry[
           : [];
       const dentalRows = arr
         .filter((item) => {
-          const text = JSON.stringify(item).toLowerCase();
+          const textItem = JSON.stringify(item).toLowerCase();
           return (
-            text.includes('dental') ||
-            text.includes('oral') ||
-            text.includes('caries') ||
-            text.includes('ทันต') ||
-            text.includes('ฟัน') ||
-            text.includes('ช่องปาก')
+            textItem.includes('dental') ||
+            textItem.includes('oral') ||
+            textItem.includes('caries') ||
+            textItem.includes('ทันต') ||
+            textItem.includes('ฟัน') ||
+            textItem.includes('ช่องปาก')
           );
         })
         .slice(0, 40)
@@ -225,6 +289,7 @@ async function fetchLiveMophCatalog(): Promise<{ liveEntries: CatalogTableEntry[
           tableName: String(item.tableName ?? item.table_name ?? item.report_id ?? item.id ?? ''),
           title: String(item.title ?? item.report_name ?? item.name ?? item.tableName ?? ''),
           category: String(item.category ?? item.group_name ?? 'MOPH Open Data Live'),
+          verifiedLive: true,
           suggestedColumns: { hospcode: 'hospcode', numerator: 'result', denominator: 'target' },
           source: 'live_moph' as const,
         }))
@@ -342,7 +407,7 @@ async function startServer() {
     const {
       year = '2569',
       province = '19',
-      district = '1906',
+      district = '1907',
       hospcodes = ['10812', '04321', '04322', '04323', '04324'],
       mappings = [],
     } = req.body ?? {};
@@ -358,61 +423,70 @@ async function startServer() {
     }
 
     const provinceCode = /^\d{2}$/.test(String(province)) ? String(province) : '19';
-    const districtCode = /^\d{4}$/.test(String(district)) ? String(district) : '1906';
+    const districtCode = /^\d{4}$/.test(String(district)) ? String(district) : '1907';
     const safeHospcodes = Array.isArray(hospcodes) ? hospcodes.map(String) : [];
 
-    const settled = await Promise.allSettled(
-      mappings.map(async (item: { kpiId?: string; tableName?: string }) => {
-        const kpiId = String(item?.kpiId ?? '');
-        const tableName = String(item?.tableName ?? '');
+    // เรียกทีละตารางแบบเว้นระยะและไม่ยิงซ้ำ เพื่อลดโอกาสติด Rate Limit (HTTP 429) จาก MOPH
+    const batchTableCache = new Map<
+      string,
+      { ok: boolean; status: number; rows: HdcRawRow[]; error?: string }
+    >();
+    const results: Array<{
+      kpiId: string;
+      tableName: string;
+      ok: boolean;
+      status: number;
+      totalProvinceRecords: number;
+      donphutRecords: HdcRawRow[];
+      error?: string;
+    }> = [];
 
-        if (!isValidTableName(tableName)) {
-          return {
-            kpiId,
-            tableName,
-            ok: false,
-            status: 400,
-            totalProvinceRecords: 0,
-            donphutRecords: [],
-            error: 'ชื่อตารางไม่ถูกต้อง',
-          };
+    let madeNetworkCall = false;
+    for (const item of mappings as Array<{ kpiId?: string; tableName?: string }>) {
+      const kpiId = String(item?.kpiId ?? '');
+      const tableName = String(item?.tableName ?? '').trim();
+
+      if (!isValidTableName(tableName)) {
+        results.push({
+          kpiId,
+          tableName,
+          ok: false,
+          status: 400,
+          totalProvinceRecords: 0,
+          donphutRecords: [],
+          error: 'ชื่อตารางไม่ถูกต้อง (ใช้เฉพาะตัวอักษรภาษาอังกฤษ ตัวเลข และ _)',
+        });
+        continue;
+      }
+
+      let resData = batchTableCache.get(tableName);
+      if (!resData) {
+        if (madeNetworkCall) {
+          await new Promise((resolve) => setTimeout(resolve, 650));
         }
-
-        const resData = await fetchHdcReport({
+        resData = await fetchHdcReport({
           tableName,
           year: String(year),
           province: provinceCode,
         });
+        batchTableCache.set(tableName, resData);
+        madeNetworkCall = true;
+      }
 
-        const donphutRecords = resData.ok
-          ? filterDonPhutRecords(resData.rows, districtCode, safeHospcodes)
-          : [];
+      const donphutRecords = resData.ok
+        ? filterDonPhutRecords(resData.rows, districtCode, safeHospcodes)
+        : [];
 
-        return {
-          kpiId,
-          tableName,
-          ok: resData.ok,
-          status: resData.status,
-          totalProvinceRecords: resData.rows.length,
-          donphutRecords,
-          error: resData.error,
-        };
-      }),
-    );
-
-    const results = settled.map((entry) =>
-      entry.status === 'fulfilled'
-        ? entry.value
-        : {
-            kpiId: '',
-            tableName: '',
-            ok: false,
-            status: 500,
-            totalProvinceRecords: 0,
-            donphutRecords: [],
-            error: 'Unexpected proxy failure',
-          },
-    );
+      results.push({
+        kpiId,
+        tableName,
+        ok: resData.ok,
+        status: resData.status,
+        totalProvinceRecords: resData.rows.length,
+        donphutRecords,
+        error: resData.error,
+      });
+    }
 
     res.json({
       ok: true,

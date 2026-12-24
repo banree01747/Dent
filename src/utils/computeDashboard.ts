@@ -50,6 +50,7 @@ export function computeKpis(params: {
   settings: DashboardSettings;
   hdcCache: Partial<Record<FiscalYear, HdcCachedYearData>>;
   hosxpOverrides?: Partial<Record<FiscalYear, Record<string, KpiFacilityMetric[]>>>;
+  adminHdcOverrides?: Partial<Record<FiscalYear, Record<string, KpiFacilityMetric[]>>>;
 }): DentalKpiComputed[] {
   const {
     fiscalYear,
@@ -59,12 +60,14 @@ export function computeKpis(params: {
     settings,
     hdcCache,
     hosxpOverrides,
+    adminHdcOverrides,
   } = params;
 
   const yearHdcBaseline = BASELINE_KPI_METRICS[fiscalYear];
   const yearHosxpBaseline = BASELINE_HOSXP_METRICS[fiscalYear];
   const cachedYear = hdcCache[fiscalYear];
   const yearHosxpOverride = hosxpOverrides?.[fiscalYear];
+  const yearAdminHdcOverride = adminHdcOverrides?.[fiscalYear];
 
   const getExam12CoverageForScope = (
     scopeId: string,
@@ -80,7 +83,10 @@ export function computeKpis(params: {
   };
 
   const hdcExam12Rows =
-    cachedYear?.parsedMetrics?.exam_12 ?? yearHdcBaseline.exam_12 ?? [];
+    yearAdminHdcOverride?.exam_12 ??
+    cachedYear?.parsedMetrics?.exam_12 ??
+    yearHdcBaseline.exam_12 ??
+    [];
   const hosxpExam12Rows =
     yearHosxpOverride?.exam_12 ?? yearHosxpBaseline.exam_12 ?? [];
 
@@ -88,7 +94,10 @@ export function computeKpis(params: {
 
   return DENTAL_KPI_DEFINITIONS.map((def) => {
     const hdcRawMetrics: KpiFacilityMetric[] =
-      cachedYear?.parsedMetrics?.[def.id] ?? yearHdcBaseline[def.id] ?? [];
+      yearAdminHdcOverride?.[def.id] ??
+      cachedYear?.parsedMetrics?.[def.id] ??
+      yearHdcBaseline[def.id] ??
+      [];
     const hosxpRawMetrics: KpiFacilityMetric[] =
       yearHosxpOverride?.[def.id] ?? yearHosxpBaseline[def.id] ?? [];
 

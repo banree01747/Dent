@@ -8,7 +8,9 @@ export type NavSectionId =
   | 'ppfs'
   | 'alerts'
   | 'executive'
-  | 'preflight';
+  | 'sql_library'
+  | 'preflight'
+  | 'admin';
 
 export type FiscalYear = '2570' | '2569' | '2568';
 export type EvaluationRound = 'round1' | 'round2';
@@ -49,6 +51,7 @@ export interface HdcCatalogEntry {
   tableName: string;
   title: string;
   category: string;
+  verifiedLive?: boolean;
   suggestedColumns: {
     hospcode: string;
     numerator: string;
@@ -240,4 +243,29 @@ export interface DashboardSettings {
   acknowledgedAlerts: string[];
   lastSyncAt: string | null;
   lastSyncStatus: 'idle' | 'connected' | 'partial' | 'fallback';
+}
+
+export type SqlCategory =
+  | 'file43_ppfs'
+  | 'age_0_5'
+  | 'age_6_12'
+  | 'elderly'
+  | 'targets';
+
+export interface SqlColumnDescription {
+  name: string;
+  meaning: string;
+  requiredNote: string;
+}
+
+export interface SqlQueryTemplate {
+  id: string;
+  title: string;
+  category: SqlCategory;
+  categoryLabel: string;
+  description: string;
+  targetUploadPage: string;
+  hosxpSql: string;
+  jhcisSql: string;
+  columns: SqlColumnDescription[];
 }

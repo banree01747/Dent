@@ -3,11 +3,13 @@ import {
   Baby,
   BellRing,
   CheckSquare,
+  Database,
   FileSpreadsheet,
   FileText,
   GraduationCap,
   HeartPulse,
   LayoutGrid,
+  ShieldCheck,
   Users,
   X,
 } from 'lucide-react';
@@ -64,7 +66,9 @@ export function Sidebar({
           badgeCount: unacknowledgedAlertsCount,
         },
         { id: 'executive', title: 'สรุปผู้บริหาร (A4)', icon: FileText },
+        { id: 'sql_library', title: 'คลังคำสั่ง SQL', icon: Database },
         { id: 'preflight', title: 'ตรวจก่อนใช้ & HDC', icon: CheckSquare },
+        { id: 'admin', title: 'ผู้ดูแลระบบ (Admin)', icon: ShieldCheck },
       ],
     },
   ];

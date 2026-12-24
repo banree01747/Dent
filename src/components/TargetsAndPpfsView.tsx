@@ -869,6 +869,7 @@ export function PpfsView({
   const [errorRangeFilter, setErrorRangeFilter] = useState<ErrorRangeFilter>('all');
   const [selectedErrorCode, setSelectedErrorCode] = useState<string>('all');
   const [onlyPendingErrors, setOnlyPendingErrors] = useState<boolean>(true);
+  const [revenueViewMode, setRevenueViewMode] = useState<'activity' | 'facility'>('activity');
 
   useEffect(() => {
     setChartFacilityFilter(selectedFacility);
@@ -883,7 +884,11 @@ export function PpfsView({
     let claimed = 0;
     let target = 0;
     let rejected = 0;
-    let amount = 0;
+    let grossAmount = 0;
+    let netClaimedBaht = 0;
+    let rejectedLossBaht = 0;
+    let remainingGapBaht = 0;
+    let targetFullBaht = 0;
     for (const act of activities) {
       for (const uid of unitIds) {
         const c = act.facilityCounts[uid];
@@ -891,16 +896,101 @@ export function PpfsView({
           claimed += c.claimed;
           target += c.target;
           rejected += c.rejected;
-          amount += c.claimed * act.unitPriceBaht;
+          grossAmount += c.claimed * act.unitPriceBaht;
+          const netCount = Math.max(0, c.claimed - c.rejected);
+          netClaimedBaht += netCount * act.unitPriceBaht;
+          rejectedLossBaht += c.rejected * act.unitPriceBaht;
+          remainingGapBaht += Math.max(0, c.target - c.claimed) * act.unitPriceBaht;
+          targetFullBaht += Math.max(c.target, c.claimed) * act.unitPriceBaht;
         }
       }
     }
-    return { claimed, target, rejected, amount };
+    return {
+      claimed,
+      target,
+      rejected,
+      amount: grossAmount,
+      netClaimedBaht,
+      rejectedLossBaht,
+      remainingGapBaht,
+      totalOpportunityBaht: rejectedLossBaht + remainingGapBaht,
+      targetFullBaht,
+    };
   }, [activities, unitIds]);
+
+  const revenueRows = useMemo(() => {
+    if (revenueViewMode === 'activity') {
+      return activities.map((act) => {
+        let claimed = 0;
+        let target = 0;
+        let rejected = 0;
+        for (const uid of unitIds) {
+          const c = act.facilityCounts[uid];
+          if (c) {
+            claimed += c.claimed;
+            target += c.target;
+            rejected += c.rejected;
+          }
+        }
+        const netClaimedBaht = Math.max(0, claimed - rejected) * act.unitPriceBaht;
+        const rejectedLossBaht = rejected * act.unitPriceBaht;
+        const remainingGapBaht = Math.max(0, target - claimed) * act.unitPriceBaht;
+        const potentialBaht = Math.max(target, claimed) * act.unitPriceBaht;
+        const realizationPct = potentialBaht > 0 ? (netClaimedBaht / potentialBaht) * 100 : 0;
+        return {
+          key: act.id,
+          code: act.code,
+          label: act.title,
+          subLabel: `${act.targetGroup} · ${act.unitPriceBaht.toLocaleString()} ฿/ครั้ง`,
+          netClaimedBaht,
+          rejectedLossBaht,
+          remainingGapBaht,
+          totalMissedBaht: rejectedLossBaht + remainingGapBaht,
+          potentialBaht,
+          realizationPct,
+        };
+      });
+    }
+
+    return DONPHUT_FACILITIES.filter((f) => unitIds.includes(f.id)).map((unit) => {
+      let netClaimedBaht = 0;
+      let rejectedLossBaht = 0;
+      let remainingGapBaht = 0;
+      let potentialBaht = 0;
+      for (const act of activities) {
+        const c = act.facilityCounts[unit.id];
+        if (!c) continue;
+        netClaimedBaht += Math.max(0, c.claimed - c.rejected) * act.unitPriceBaht;
+        rejectedLossBaht += c.rejected * act.unitPriceBaht;
+        remainingGapBaht += Math.max(0, c.target - c.claimed) * act.unitPriceBaht;
+        potentialBaht += Math.max(c.target, c.claimed) * act.unitPriceBaht;
+      }
+      const realizationPct = potentialBaht > 0 ? (netClaimedBaht / potentialBaht) * 100 : 0;
+      return {
+        key: unit.id,
+        code: unit.hospcode,
+        label: unit.shortName,
+        subLabel: unit.tambon,
+        netClaimedBaht,
+        rejectedLossBaht,
+        remainingGapBaht,
+        totalMissedBaht: rejectedLossBaht + remainingGapBaht,
+        potentialBaht,
+        realizationPct,
+      };
+    });
+  }, [revenueViewMode, activities, unitIds]);
+
+  const netPct =
+    totals.targetFullBaht > 0 ? (totals.netClaimedBaht / totals.targetFullBaht) * 100 : 0;
+  const rejectedPct =
+    totals.targetFullBaht > 0 ? (totals.rejectedLossBaht / totals.targetFullBaht) * 100 : 0;
+  const gapPct =
+    totals.targetFullBaht > 0 ? (totals.remainingGapBaht / totals.targetFullBaht) * 100 : 0;
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <div className="text-xs font-medium text-slate-500">บริการเบิกจ่าย PPFS สะสม</div>
           <div className="mt-1 font-display text-2xl font-bold text-slate-900 tabular-nums">
@@ -913,19 +1003,33 @@ export function PpfsView({
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="text-xs font-medium text-slate-500">ประมาณการชดเชย สปสช.</div>
+          <div className="text-xs font-medium text-slate-500">เบิกได้จริงสุทธิ (หักติด C)</div>
           <div className="mt-1 font-display text-2xl font-bold text-emerald-700 tabular-nums">
-            {totals.amount.toLocaleString()} บาท
+            {totals.netClaimedBaht.toLocaleString()} บาท
           </div>
-          <div className="mt-1 text-xs text-slate-500">คำนวณตามอัตราจ่ายรายกิจกรรม</div>
+          <div className="mt-1 font-mono text-xs text-slate-500 tabular-nums">
+            {netPct.toFixed(1)}% ของมูลค่าเป้าเต็ม {totals.targetFullBaht.toLocaleString()} ฿
+          </div>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="text-xs font-medium text-slate-500">รายการติด C / รอแก้ไขข้อมูล</div>
+          <div className="text-xs font-medium text-slate-500">เสียโอกาสจากติด C</div>
           <div className="mt-1 font-display text-2xl font-bold text-rose-700 tabular-nums">
-            {totals.rejected.toLocaleString()} รายการ
+            {totals.rejectedLossBaht.toLocaleString()} บาท
           </div>
-          <div className="mt-1 text-xs text-slate-500">ตรวจสอบสาเหตุรายหัตถการด้านล่าง</div>
+          <div className="mt-1 font-mono text-xs text-slate-500 tabular-nums">
+            {totals.rejected.toLocaleString()} รายการรอแก้ 43 แฟ้ม
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-4">
+          <div className="text-xs font-medium text-slate-500">โอกาสเพิ่มจากยังไม่ครบเป้า</div>
+          <div className="mt-1 font-display text-2xl font-bold text-amber-700 tabular-nums">
+            {totals.remainingGapBaht.toLocaleString()} บาท
+          </div>
+          <div className="mt-1 font-mono text-xs text-slate-500 tabular-nums">
+            รวมเสียโอกาสทั้งหมด {totals.totalOpportunityBaht.toLocaleString()} ฿
+          </div>
         </div>
       </div>
 
@@ -993,6 +1097,164 @@ export function PpfsView({
                 );
               })}
             </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* ตารางสรุปเงิน PPFS ที่เบิกได้จริง vs ที่เสียโอกาส */}
+      <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+        <div className="border-b border-slate-200 px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">
+              สรุปเงิน PPFS ที่เบิกได้จริง vs ที่เสียโอกาส (บาท)
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              เปรียบเทียบรายได้สุทธิที่เบิกได้จริงหลังหักติด C กับเงินที่เสียโอกาสจากติด C และส่วนที่ยังไม่ถึงเป้าหมาย
+            </p>
+          </div>
+          <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 text-xs">
+            <button
+              type="button"
+              onClick={() => setRevenueViewMode('activity')}
+              className={`rounded-md px-3 py-1.5 font-medium transition-colors whitespace-nowrap ${
+                revenueViewMode === 'activity'
+                  ? 'bg-white text-indigo-700 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              แยกตามกิจกรรม
+            </button>
+            <button
+              type="button"
+              onClick={() => setRevenueViewMode('facility')}
+              className={`rounded-md px-3 py-1.5 font-medium transition-colors whitespace-nowrap ${
+                revenueViewMode === 'facility'
+                  ? 'bg-white text-indigo-700 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              แยกตามหน่วยบริการ
+            </button>
+          </div>
+        </div>
+
+        {/* Visual Composition Bar */}
+        <div className="border-b border-slate-100 px-5 py-3.5 bg-slate-50/50 space-y-2">
+          <div className="flex h-3 w-full overflow-hidden rounded-full bg-slate-200">
+            <div
+              className="h-full bg-emerald-600"
+              style={{ width: `${Math.min(100, netPct)}%` }}
+              title={`เบิกได้จริงสุทธิ ${netPct.toFixed(1)}%`}
+            />
+            <div
+              className="h-full bg-rose-600"
+              style={{ width: `${Math.min(100, rejectedPct)}%` }}
+              title={`เสียโอกาสจากติด C ${rejectedPct.toFixed(1)}%`}
+            />
+            <div
+              className="h-full bg-amber-500"
+              style={{ width: `${Math.min(100, gapPct)}%` }}
+              title={`ยังไม่ถึงเป้าหมาย ${gapPct.toFixed(1)}%`}
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-slate-600 font-mono tabular-nums">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-sm bg-emerald-600" />
+              เบิกได้จริงสุทธิ {totals.netClaimedBaht.toLocaleString()} ฿ ({netPct.toFixed(1)}%)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-sm bg-rose-600" />
+              ติด C รอแก้ไข {totals.rejectedLossBaht.toLocaleString()} ฿ ({rejectedPct.toFixed(1)}%)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-sm bg-amber-500" />
+              ยังไม่ถึงเป้า {totals.remainingGapBaht.toLocaleString()} ฿ ({gapPct.toFixed(1)}%)
+            </span>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50 font-semibold text-slate-600">
+                <th className="px-4 py-3">
+                  {revenueViewMode === 'activity' ? 'กิจกรรม PPFS' : 'หน่วยบริการ'}
+                </th>
+                <th className="px-3 py-3 text-right">เบิกได้จริงสุทธิ (฿)</th>
+                <th className="px-3 py-3 text-right">เสียโอกาสติด C (฿)</th>
+                <th className="px-3 py-3 text-right">ยังไม่ถึงเป้า (฿)</th>
+                <th className="px-3 py-3 text-right">เสียโอกาสรวม (฿)</th>
+                <th className="px-3 py-3 text-right">มูลค่าเป้าเต็ม (฿)</th>
+                <th className="px-4 py-3 text-right">อัตราเบิกได้จริง</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {revenueRows.map((row) => (
+                <tr key={row.key} className="hover:bg-slate-50/70">
+                  <td className="px-4 py-3">
+                    <div className="font-medium text-slate-900">{row.label}</div>
+                    <div className="text-[11px] text-slate-500 font-mono">
+                      {row.code} · {row.subLabel}
+                    </div>
+                  </td>
+                  <td className="px-3 py-3 text-right font-mono font-semibold text-emerald-700 tabular-nums">
+                    {row.netClaimedBaht.toLocaleString()}
+                  </td>
+                  <td className="px-3 py-3 text-right font-mono tabular-nums">
+                    <span className={row.rejectedLossBaht > 0 ? 'font-semibold text-rose-700' : 'text-slate-400'}>
+                      {row.rejectedLossBaht.toLocaleString()}
+                    </span>
+                  </td>
+                  <td className="px-3 py-3 text-right font-mono tabular-nums">
+                    <span className={row.remainingGapBaht > 0 ? 'font-medium text-amber-700' : 'text-slate-400'}>
+                      {row.remainingGapBaht.toLocaleString()}
+                    </span>
+                  </td>
+                  <td className="px-3 py-3 text-right font-mono font-semibold text-slate-800 tabular-nums">
+                    {row.totalMissedBaht.toLocaleString()}
+                  </td>
+                  <td className="px-3 py-3 text-right font-mono text-slate-600 tabular-nums">
+                    {row.potentialBaht.toLocaleString()}
+                  </td>
+                  <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums">
+                    <span
+                      className={
+                        row.realizationPct >= 80
+                          ? 'text-emerald-700'
+                          : row.realizationPct >= 60
+                            ? 'text-amber-700'
+                            : 'text-rose-700'
+                      }
+                    >
+                      {row.realizationPct.toFixed(1)}%
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="border-t-2 border-slate-200 bg-slate-50 font-semibold text-slate-900">
+                <td className="px-4 py-3">รวมทั้งหมดตามขอบเขตที่เลือก</td>
+                <td className="px-3 py-3 text-right font-mono text-emerald-800 tabular-nums">
+                  {totals.netClaimedBaht.toLocaleString()}
+                </td>
+                <td className="px-3 py-3 text-right font-mono text-rose-700 tabular-nums">
+                  {totals.rejectedLossBaht.toLocaleString()}
+                </td>
+                <td className="px-3 py-3 text-right font-mono text-amber-700 tabular-nums">
+                  {totals.remainingGapBaht.toLocaleString()}
+                </td>
+                <td className="px-3 py-3 text-right font-mono text-slate-900 tabular-nums">
+                  {totals.totalOpportunityBaht.toLocaleString()}
+                </td>
+                <td className="px-3 py-3 text-right font-mono text-slate-700 tabular-nums">
+                  {totals.targetFullBaht.toLocaleString()}
+                </td>
+                <td className="px-4 py-3 text-right font-mono tabular-nums">
+                  {netPct.toFixed(1)}%
+                </td>
+              </tr>
+            </tfoot>
           </table>
         </div>
       </section>

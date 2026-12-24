@@ -12,6 +12,7 @@ import {
   HdcColumnMapping,
   HdcSyncRecord,
   KpiFacilityMetric,
+  PpfsActivityItem,
   TargetPersonRecord,
 } from '../types/dental';
 
@@ -25,6 +26,10 @@ const AUDIT_RESOLVED_KEY = 'donphut_dental_audit43_resolved_v1';
 const UPLOADED_AUDIT_KEY = 'donphut_dental_uploaded_audit43_v1';
 const UPLOADED_PERSON_ERRORS_KEY = 'donphut_dental_uploaded_person_err43_v1';
 const RESOLVED_PERSON_ERRORS_KEY = 'donphut_dental_resolved_person_err43_v1';
+const ADMIN_HDC_OVERRIDES_KEY = 'donphut_dental_admin_hdc_overrides_v1';
+const ADMIN_PPFS_OVERRIDES_KEY = 'donphut_dental_admin_ppfs_overrides_v1';
+const ADMIN_PIN_KEY = 'donphut_dental_admin_pin_v1';
+export const DEFAULT_ADMIN_PIN = '1907';
 
 export function getDefaultColumnMapping(kpiId: string): HdcColumnMapping {
   return {
@@ -51,7 +56,7 @@ export function getDefaultSettings(): DashboardSettings {
 
   return {
     provinceCode: '19',
-    districtCode: '1906',
+    districtCode: '1907',
     hospcodes,
     tableMappings,
     columnMappings,
@@ -340,3 +345,388 @@ export function normalizeHdcRowsToFacilityMetrics(
   if (aggregated.size === 0) return null;
   return Array.from(aggregated.values());
 }
+
+export interface WorkspaceSnapshot {
+  schema: 'donphut-dental-workspace-v1';
+  profile: 'donphut-dental-cup-workspace';
+  exportedAt: string;
+  exportedByUnit: string;
+  data: {
+    settings: DashboardSettings;
+    hdcCache: Partial<Record<FiscalYear, HdcCachedYearData>>;
+    hosxpOverrides: Partial<Record<FiscalYear, Record<string, KpiFacilityMetric[]>>>;
+    adminHdcOverrides?: Partial<Record<FiscalYear, Record<string, KpiFacilityMetric[]>>>;
+    adminPpfsOverrides?: PpfsActivityItem[] | null;
+    importedTargets: TargetPersonRecord[];
+    customTargets: TargetPersonRecord[];
+    targetAppointments: Record<string, TargetAppointmentPatch>;
+    resolvedAuditIds: string[];
+    uploadedAuditItems: File43AuditItem[];
+    uploadedPersonErrors: File43PersonErrorRecord[];
+    resolvedPersonErrorIds: string[];
+  };
+}
+
+export function loadAdminPin(): string {
+  try {
+    const raw = localStorage.getItem(ADMIN_PIN_KEY);
+    return raw && raw.trim().length >= 4 ? raw.trim() : DEFAULT_ADMIN_PIN;
+  } catch {
+    return DEFAULT_ADMIN_PIN;
+  }
+}
+
+export function saveAdminPin(pin: string): void {
+  try {
+    localStorage.setItem(ADMIN_PIN_KEY, pin.trim());
+  } catch {
+    // ignore
+  }
+}
+
+export function loadAdminHdcOverrides(): Partial<
+  Record<FiscalYear, Record<string, KpiFacilityMetric[]>>
+> {
+  try {
+    const raw = localStorage.getItem(ADMIN_HDC_OVERRIDES_KEY);
+    if (!raw) return {};
+    return JSON.parse(raw) as Partial<
+      Record<FiscalYear, Record<string, KpiFacilityMetric[]>>
+    >;
+  } catch {
+    return {};
+  }
+}
+
+export function saveAdminHdcOverrides(
+  data: Partial<Record<FiscalYear, Record<string, KpiFacilityMetric[]>>>,
+): void {
+  try {
+    localStorage.setItem(ADMIN_HDC_OVERRIDES_KEY, JSON.stringify(data));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadAdminPpfsOverrides(): PpfsActivityItem[] | null {
+  try {
+    const raw = localStorage.getItem(ADMIN_PPFS_OVERRIDES_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as PpfsActivityItem[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveAdminPpfsOverrides(items: PpfsActivityItem[] | null): void {
+  try {
+    if (!items) {
+      localStorage.removeItem(ADMIN_PPFS_OVERRIDES_KEY);
+    } else {
+      localStorage.setItem(ADMIN_PPFS_OVERRIDES_KEY, JSON.stringify(items));
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export interface WorkspaceSummaryCounts {
+  hdcYearsCount: number;
+  hosxpYearsCount: number;
+  importedTargetsCount: number;
+  customTargetsCount: number;
+  appointmentsCount: number;
+  resolvedAuditCount: number;
+  uploadedAuditCount: number;
+  uploadedPersonErrorsCount: number;
+  resolvedPersonErrorsCount: number;
+}
+
+export function getWorkspaceSummaryCounts(): WorkspaceSummaryCounts {
+  return {
+    hdcYearsCount: Object.keys(loadHdcCache()).length,
+    hosxpYearsCount: Object.keys(loadHosxpOverrides()).length,
+    importedTargetsCount: loadImportedTargets().length,
+    customTargetsCount: loadCustomTargets().length,
+    appointmentsCount: Object.keys(loadTargetAppointments()).length,
+    resolvedAuditCount: loadResolvedAuditIds().length,
+    uploadedAuditCount: loadUploadedAuditItems().length,
+    uploadedPersonErrorsCount: loadUploadedPersonErrors().length,
+    resolvedPersonErrorsCount: loadResolvedPersonErrorIds().length,
+  };
+}
+
+export function buildWorkspaceSnapshot(
+  exportedByUnit = 'คปสอ.ดอนพุด',
+): WorkspaceSnapshot {
+  return {
+    schema: 'donphut-dental-workspace-v1',
+    profile: 'donphut-dental-cup-workspace',
+    exportedAt: new Date().toISOString(),
+    exportedByUnit: exportedByUnit.trim() || 'คปสอ.ดอนพุด',
+    data: {
+      settings: loadSettings(),
+      hdcCache: loadHdcCache(),
+      hosxpOverrides: loadHosxpOverrides(),
+      adminHdcOverrides: loadAdminHdcOverrides(),
+      adminPpfsOverrides: loadAdminPpfsOverrides(),
+      importedTargets: loadImportedTargets(),
+      customTargets: loadCustomTargets(),
+      targetAppointments: loadTargetAppointments(),
+      resolvedAuditIds: loadResolvedAuditIds(),
+      uploadedAuditItems: loadUploadedAuditItems(),
+      uploadedPersonErrors: loadUploadedPersonErrors(),
+      resolvedPersonErrorIds: loadResolvedPersonErrorIds(),
+    },
+  };
+}
+
+function mergeById<T extends { id: string }>(current: T[], incoming: T[]): T[] {
+  const map = new Map<string, T>();
+  for (const item of current) {
+    if (item && typeof item.id === 'string') {
+      map.set(item.id, item);
+    }
+  }
+  for (const item of incoming) {
+    if (item && typeof item.id === 'string') {
+      map.set(item.id, item);
+    }
+  }
+  return Array.from(map.values());
+}
+
+function mergeUniqueStrings(current: string[], incoming: string[]): string[] {
+  return Array.from(new Set([...current, ...incoming].filter((v) => typeof v === 'string')));
+}
+
+export interface WorkspaceImportResult {
+  ok: boolean;
+  kind: 'workspace' | 'settings_only';
+  mode: 'merge' | 'replace';
+  exportedAt?: string;
+  exportedByUnit?: string;
+  message: string;
+}
+
+export function applyWorkspaceSnapshotJson(
+  rawJson: unknown,
+  mode: 'merge' | 'replace',
+): WorkspaceImportResult {
+  if (!rawJson || typeof rawJson !== 'object') {
+    return {
+      ok: false,
+      kind: 'settings_only',
+      mode,
+      message: 'โครงสร้างไฟล์ JSON ไม่ถูกต้อง',
+    };
+  }
+
+  const parsed = rawJson as Partial<WorkspaceSnapshot> & {
+    settings?: Partial<DashboardSettings>;
+  };
+  const defSettings = getDefaultSettings();
+  const currentSettings = loadSettings();
+
+  // Backward compatibility: older settings-only JSON profile
+  if (!parsed.data) {
+    const incomingSettings = (parsed.settings ?? parsed) as Partial<DashboardSettings>;
+    if (
+      !incomingSettings.hospcodes &&
+      !incomingSettings.tableMappings &&
+      !incomingSettings.provinceCode
+    ) {
+      return {
+        ok: false,
+        kind: 'settings_only',
+        mode,
+        message: 'ไม่พบข้อมูลการตั้งค่าหรือไฟล์สำรอง คปสอ.ดอนพุด ในไฟล์นี้',
+      };
+    }
+    const base = mode === 'replace' ? defSettings : currentSettings;
+    const nextSettings: DashboardSettings = {
+      ...base,
+      ...incomingSettings,
+      hospcodes: { ...base.hospcodes, ...(incomingSettings.hospcodes ?? {}) },
+      tableMappings: { ...base.tableMappings, ...(incomingSettings.tableMappings ?? {}) },
+      columnMappings: { ...base.columnMappings, ...(incomingSettings.columnMappings ?? {}) },
+      manualDentureTargets: {
+        ...base.manualDentureTargets,
+        ...(incomingSettings.manualDentureTargets ?? {}),
+      },
+      acknowledgedAlerts:
+        mode === 'replace'
+          ? Array.isArray(incomingSettings.acknowledgedAlerts)
+            ? incomingSettings.acknowledgedAlerts
+            : []
+          : mergeUniqueStrings(
+              currentSettings.acknowledgedAlerts,
+              Array.isArray(incomingSettings.acknowledgedAlerts)
+                ? incomingSettings.acknowledgedAlerts
+                : [],
+            ),
+    };
+    saveSettings(nextSettings);
+    return {
+      ok: true,
+      kind: 'settings_only',
+      mode,
+      exportedAt: parsed.exportedAt,
+      message:
+        'นำเข้าไฟล์การตั้งค่า (.json รูปแบบเดิม) เรียบร้อยแล้ว — อัปเดตรหัสหน่วยบริการ ตาราง HDC และเป้าจัดสรรแล้ว',
+    };
+  }
+
+  const d = parsed.data;
+  const incomingSettings = d.settings ?? {};
+  const baseSettings = mode === 'replace' ? defSettings : currentSettings;
+  const nextSettings: DashboardSettings = {
+    ...baseSettings,
+    ...incomingSettings,
+    hospcodes: { ...baseSettings.hospcodes, ...(incomingSettings.hospcodes ?? {}) },
+    tableMappings: {
+      ...baseSettings.tableMappings,
+      ...(incomingSettings.tableMappings ?? {}),
+    },
+    columnMappings: {
+      ...baseSettings.columnMappings,
+      ...(incomingSettings.columnMappings ?? {}),
+    },
+    manualDentureTargets: {
+      ...baseSettings.manualDentureTargets,
+      ...(incomingSettings.manualDentureTargets ?? {}),
+    },
+    acknowledgedAlerts:
+      mode === 'replace'
+        ? Array.isArray(incomingSettings.acknowledgedAlerts)
+          ? incomingSettings.acknowledgedAlerts
+          : []
+        : mergeUniqueStrings(
+            currentSettings.acknowledgedAlerts,
+            Array.isArray(incomingSettings.acknowledgedAlerts)
+              ? incomingSettings.acknowledgedAlerts
+              : [],
+          ),
+  };
+  saveSettings(nextSettings);
+
+  if (mode === 'replace') {
+    saveHdcCache(d.hdcCache ?? {});
+    saveHosxpOverrides(d.hosxpOverrides ?? {});
+    saveAdminHdcOverrides(d.adminHdcOverrides ?? {});
+    saveAdminPpfsOverrides(Array.isArray(d.adminPpfsOverrides) ? d.adminPpfsOverrides : null);
+    saveImportedTargets(Array.isArray(d.importedTargets) ? d.importedTargets : []);
+    saveCustomTargets(Array.isArray(d.customTargets) ? d.customTargets : []);
+    saveTargetAppointments(d.targetAppointments ?? {});
+    saveResolvedAuditIds(Array.isArray(d.resolvedAuditIds) ? d.resolvedAuditIds : []);
+    saveUploadedAuditItems(Array.isArray(d.uploadedAuditItems) ? d.uploadedAuditItems : []);
+    saveUploadedPersonErrors(
+      Array.isArray(d.uploadedPersonErrors) ? d.uploadedPersonErrors : [],
+    );
+    saveResolvedPersonErrorIds(
+      Array.isArray(d.resolvedPersonErrorIds) ? d.resolvedPersonErrorIds : [],
+    );
+  } else {
+    const nextHdcCache: Partial<Record<FiscalYear, HdcCachedYearData>> = {
+      ...loadHdcCache(),
+    };
+    if (d.hdcCache && typeof d.hdcCache === 'object') {
+      for (const [yr, val] of Object.entries(d.hdcCache) as Array<
+        [FiscalYear, HdcCachedYearData]
+      >) {
+        if (!val) continue;
+        const prev = nextHdcCache[yr];
+        nextHdcCache[yr] = {
+          fetchedAt: val.fetchedAt || prev?.fetchedAt || new Date().toISOString(),
+          syncRecords: val.syncRecords ?? prev?.syncRecords ?? [],
+          parsedMetrics: { ...(prev?.parsedMetrics ?? {}), ...(val.parsedMetrics ?? {}) },
+        };
+      }
+    }
+    saveHdcCache(nextHdcCache);
+
+    const nextHosxp: Partial<Record<FiscalYear, Record<string, KpiFacilityMetric[]>>> = {
+      ...loadHosxpOverrides(),
+    };
+    if (d.hosxpOverrides && typeof d.hosxpOverrides === 'object') {
+      for (const [yr, val] of Object.entries(d.hosxpOverrides) as Array<
+        [FiscalYear, Record<string, KpiFacilityMetric[]>]
+      >) {
+        if (!val) continue;
+        nextHosxp[yr] = { ...(nextHosxp[yr] ?? {}), ...val };
+      }
+    }
+    saveHosxpOverrides(nextHosxp);
+
+    if (d.adminHdcOverrides && typeof d.adminHdcOverrides === 'object') {
+      const nextAdminHdc: Partial<Record<FiscalYear, Record<string, KpiFacilityMetric[]>>> = {
+        ...loadAdminHdcOverrides(),
+      };
+      for (const [yr, val] of Object.entries(d.adminHdcOverrides) as Array<
+        [FiscalYear, Record<string, KpiFacilityMetric[]>]
+      >) {
+        if (!val) continue;
+        nextAdminHdc[yr] = { ...(nextAdminHdc[yr] ?? {}), ...val };
+      }
+      saveAdminHdcOverrides(nextAdminHdc);
+    }
+    if (Array.isArray(d.adminPpfsOverrides)) {
+      saveAdminPpfsOverrides(d.adminPpfsOverrides);
+    }
+
+    saveImportedTargets(
+      mergeById(
+        loadImportedTargets(),
+        Array.isArray(d.importedTargets) ? d.importedTargets : [],
+      ),
+    );
+    saveCustomTargets(
+      mergeById(
+        loadCustomTargets(),
+        Array.isArray(d.customTargets) ? d.customTargets : [],
+      ),
+    );
+    saveTargetAppointments({
+      ...loadTargetAppointments(),
+      ...(d.targetAppointments ?? {}),
+    });
+    saveResolvedAuditIds(
+      mergeUniqueStrings(
+        loadResolvedAuditIds(),
+        Array.isArray(d.resolvedAuditIds) ? d.resolvedAuditIds : [],
+      ),
+    );
+    saveUploadedAuditItems(
+      mergeById(
+        loadUploadedAuditItems(),
+        Array.isArray(d.uploadedAuditItems) ? d.uploadedAuditItems : [],
+      ),
+    );
+    saveUploadedPersonErrors(
+      mergeById(
+        loadUploadedPersonErrors(),
+        Array.isArray(d.uploadedPersonErrors) ? d.uploadedPersonErrors : [],
+      ),
+    );
+    saveResolvedPersonErrorIds(
+      mergeUniqueStrings(
+        loadResolvedPersonErrorIds(),
+        Array.isArray(d.resolvedPersonErrorIds) ? d.resolvedPersonErrorIds : [],
+      ),
+    );
+  }
+
+  return {
+    ok: true,
+    kind: 'workspace',
+    mode,
+    exportedAt: parsed.exportedAt,
+    exportedByUnit: parsed.exportedByUnit,
+    message:
+      mode === 'replace'
+        ? `เขียนทับข้อมูลทั้งหมดจากไฟล์สำรองของ "${parsed.exportedByUnit ?? 'ไม่ระบุหน่วย'}" เรียบร้อยแล้ว`
+        : `รวมข้อมูลเข้ากับเครื่องนี้จากไฟล์ของ "${parsed.exportedByUnit ?? 'ไม่ระบุหน่วย'}" เรียบร้อยแล้ว`,
+  };
+}
+

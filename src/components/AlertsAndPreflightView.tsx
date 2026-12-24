@@ -21,7 +21,12 @@ import {
   HdcCatalogEntry,
   HdcSyncRecord,
 } from '../types/dental';
-import { getDefaultColumnMapping } from '../utils/hdcStorage';
+import {
+  applyWorkspaceSnapshotJson,
+  buildWorkspaceSnapshot,
+  getDefaultColumnMapping,
+  getWorkspaceSummaryCounts,
+} from '../utils/hdcStorage';
 
 interface AlertCenterViewProps {
   alerts: AlertItem[];
@@ -305,6 +310,8 @@ interface PreflightViewProps {
   onSyncHdc: () => void;
   onSaveSettings: (next: DashboardSettings) => void;
   onResetDefaults: () => void;
+  onReloadWorkspace?: () => void;
+  onOpenAdmin?: () => void;
 }
 
 export function PreflightView({
@@ -315,9 +322,22 @@ export function PreflightView({
   onSyncHdc,
   onSaveSettings,
   onResetDefaults,
+  onReloadWorkspace,
+  onOpenAdmin,
 }: PreflightViewProps) {
   const [draft, setDraft] = useState<DashboardSettings>(settings);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [backupUnitName, setBackupUnitName] = useState('รพ.ดอนพุด');
+  const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
+  const [backupNotice, setBackupNotice] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
+  const [workspaceCounts, setWorkspaceCounts] = useState(() => getWorkspaceSummaryCounts());
+
+  useEffect(() => {
+    setDraft(settings);
+  }, [settings]);
 
   // ค้นหาตารางทันตกรรมจากดัชนี MOPH HDC
   const [catalogQuery, setCatalogQuery] = useState('');
@@ -675,6 +695,57 @@ export function PreflightView({
           </button>
         </div>
 
+        {(syncRecords.some((r) => !r.ok) ||
+          draft.districtCode !== '1907' ||
+          draft.tableMappings.caries_free_0_5 === 's_dental_caries_free_05' ||
+          draft.tableMappings.caries_free_12 === 's_dental_caries_free_12') && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950">
+            <div className="space-y-0.5">
+              <div className="font-semibold">
+                แนะนำอัปเดตค่าเชื่อมต่อ MOPH HDC ให้ตรงกับ API ปัจจุบัน
+              </div>
+              <div className="text-amber-900/90">
+                ตารางที่ยืนยันเชื่อมต่อได้จริงบน <span className="font-mono">opendata.moph.go.th</span> คือ{' '}
+                <span className="font-mono font-semibold">s_dental_caries_free</span> และ{' '}
+                <span className="font-mono font-semibold">s_dental_12</span> · รหัสอำเภอดอนพุด จ.สระบุรี คือ{' '}
+                <span className="font-mono font-semibold">1907</span>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  const next: DashboardSettings = {
+                    ...draft,
+                    provinceCode: '19',
+                    districtCode: '1907',
+                    tableMappings: {
+                      ...draft.tableMappings,
+                      caries_free_0_5: 's_dental_caries_free',
+                      caries_free_12: 's_dental_12',
+                    },
+                  };
+                  setDraft(next);
+                  onSaveSettings(next);
+                  setSavedNotice(true);
+                }}
+                className="rounded-lg bg-amber-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-900 whitespace-nowrap"
+              >
+                แก้ค่าอัตโนมัติ (1907)
+              </button>
+              {onOpenAdmin && (
+                <button
+                  type="button"
+                  onClick={onOpenAdmin}
+                  className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-100 whitespace-nowrap"
+                >
+                  เปิดหน้าผู้ดูแลระบบ
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         <div className="mt-4 overflow-x-auto rounded-lg border border-slate-200">
           <table className="w-full border-collapse text-left text-xs">
             <thead>
@@ -852,45 +923,135 @@ export function PreflightView({
         </div>
       </section>
 
-      {/* 5. สำรองและแชร์ไฟล์ตั้งค่า คปสอ. (.json) */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* 5. ศูนย์สำรองและแชร์ไฟล์ข้อมูลกลาง คปสอ.ดอนพุด (.json) */}
+      <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              สำรองและแชร์การตั้งค่า คปสอ.ดอนพุด (.json)
+              สำรองและแชร์ข้อมูลทั้งหมดระหว่าง รพ.ดอนพุด – รพ.สต. (.json)
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
-              ส่งออกรหัสหน่วยบริการ (Hospcode), ตาราง HDC, การจับคู่คอลัมน์ และเป้าจัดสรรฟันเทียมเป็นไฟล์เดียวเพื่อส่งต่อให้ รพ.สต. ในเครือข่าย
+              รวมการตั้งค่า, รหัส Hospcode, แคช HDC, ข้อมูล HOSxP, ทะเบียนกลุ่มเป้าหมาย, นัดหมาย และสถานะแก้ Error Code 43 แฟ้มเป็นไฟล์เดียวเพื่อส่งต่อข้ามเครื่อง (เก็บในเบราว์เซอร์ 100% ปลอดภัยตาม PDPA)
             </p>
           </div>
+          <button
+            type="button"
+            onClick={() => setWorkspaceCounts(getWorkspaceSummaryCounts())}
+            className="text-xs font-medium text-indigo-700 hover:underline whitespace-nowrap"
+          >
+            อัปเดตตัวนับข้อมูล
+          </button>
+        </div>
+
+        {/* Live counts of local data inside browser */}
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 text-xs">
+          <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+            <div className="text-slate-500">แคช HDC / HOSxP</div>
+            <div className="mt-0.5 font-mono font-semibold text-slate-900 tabular-nums">
+              {workspaceCounts.hdcYearsCount} ปีงบ / {workspaceCounts.hosxpYearsCount} ปีงบ
+            </div>
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+            <div className="text-slate-500">รายชื่อนำเข้า / เพิ่มเอง</div>
+            <div className="mt-0.5 font-mono font-semibold text-slate-900 tabular-nums">
+              {workspaceCounts.importedTargetsCount.toLocaleString()} /{' '}
+              {workspaceCounts.customTargetsCount.toLocaleString()} ราย
+            </div>
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+            <div className="text-slate-500">สถานะนัดหมายที่บันทึก</div>
+            <div className="mt-0.5 font-mono font-semibold text-slate-900 tabular-nums">
+              {workspaceCounts.appointmentsCount.toLocaleString()} รายการ
+            </div>
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+            <div className="text-slate-500">แก้ 43 แฟ้ม / Error บุคคล</div>
+            <div className="mt-0.5 font-mono font-semibold text-slate-900 tabular-nums">
+              {workspaceCounts.resolvedAuditCount} / {workspaceCounts.resolvedPersonErrorsCount} รายการ
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-end justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
+          <div className="flex flex-wrap items-end gap-3">
+            <div>
+              <label
+                htmlFor="backup-unit-name"
+                className="block text-[11px] font-medium text-slate-600 mb-1"
+              >
+                ชื่อหน่วยผู้ส่งออกไฟล์
+              </label>
+              <input
+                id="backup-unit-name"
+                type="text"
+                value={backupUnitName}
+                onChange={(e) => setBackupUnitName(e.target.value)}
+                placeholder="เช่น รพ.ดอนพุด หรือ รพ.สต.ไผ่หลิ่ว"
+                className="w-52 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <div className="text-[11px] font-medium text-slate-600 mb-1">
+                โหมดการนำเข้าไฟล์ JSON
+              </div>
+              <div className="flex items-center gap-1 rounded-lg bg-slate-200/80 p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setImportMode('merge')}
+                  className={`rounded-md px-2.5 py-1 font-medium transition-colors whitespace-nowrap ${
+                    importMode === 'merge'
+                      ? 'bg-white text-indigo-700 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  รวมข้อมูล (Merge)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setImportMode('replace')}
+                  className={`rounded-md px-2.5 py-1 font-medium transition-colors whitespace-nowrap ${
+                    importMode === 'replace'
+                      ? 'bg-white text-rose-700 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  เขียนทับทั้งหมด
+                </button>
+              </div>
+            </div>
+          </div>
+
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => {
-                const payload = {
-                  profile: 'donphut-dental-cup-config',
-                  exportedAt: new Date().toISOString(),
-                  settings: draft,
-                };
-                const blob = new Blob([JSON.stringify(payload, null, 2)], {
+                onSaveSettings(draft);
+                const snapshot = buildWorkspaceSnapshot(backupUnitName);
+                const blob = new Blob([JSON.stringify(snapshot, null, 2)], {
                   type: 'application/json',
                 });
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');
+                const safeUnit = backupUnitName.trim().replace(/\s+/g, '_') || 'donphut';
                 a.href = url;
-                a.download = `donphut_dental_settings_${new Date().toISOString().slice(0, 10)}.json`;
+                a.download = `donphut_dental_backup_${safeUnit}_${new Date().toISOString().slice(0, 10)}.json`;
                 a.click();
                 URL.revokeObjectURL(url);
+                setBackupNotice({
+                  ok: true,
+                  message: `ส่งออกไฟล์สำรองข้อมูลทั้งหมดจาก "${snapshot.exportedByUnit}" เรียบร้อยแล้ว`,
+                });
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50 whitespace-nowrap"
             >
               <Download className="h-3.5 w-3.5" />
-              ส่งออกไฟล์ตั้งค่า (.json)
+              ส่งออกข้อมูลทั้งหมด (.json)
             </button>
 
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800 whitespace-nowrap">
               <Upload className="h-3.5 w-3.5" />
-              นำเข้าไฟล์ตั้งค่า (.json)
+              นำเข้าไฟล์สำรอง (.json)
               <input
                 type="file"
                 accept=".json,application/json"
@@ -900,32 +1061,18 @@ export function PreflightView({
                   if (!file) return;
                   try {
                     const text = await file.text();
-                    const parsed = JSON.parse(text) as {
-                      settings?: Partial<DashboardSettings>;
-                    };
-                    const incoming = parsed.settings ?? (parsed as Partial<DashboardSettings>);
-                    const merged: DashboardSettings = {
-                      ...draft,
-                      ...incoming,
-                      hospcodes: { ...draft.hospcodes, ...(incoming.hospcodes ?? {}) },
-                      tableMappings: {
-                        ...draft.tableMappings,
-                        ...(incoming.tableMappings ?? {}),
-                      },
-                      columnMappings: {
-                        ...draft.columnMappings,
-                        ...(incoming.columnMappings ?? {}),
-                      },
-                      manualDentureTargets: {
-                        ...draft.manualDentureTargets,
-                        ...(incoming.manualDentureTargets ?? {}),
-                      },
-                    };
-                    setDraft(merged);
-                    onSaveSettings(merged);
-                    setSavedNotice(true);
+                    const parsed = JSON.parse(text) as unknown;
+                    const res = applyWorkspaceSnapshotJson(parsed, importMode);
+                    setBackupNotice({ ok: res.ok, message: res.message });
+                    if (res.ok) {
+                      setWorkspaceCounts(getWorkspaceSummaryCounts());
+                      onReloadWorkspace?.();
+                    }
                   } catch {
-                    // ignore invalid json
+                    setBackupNotice({
+                      ok: false,
+                      message: 'ไม่สามารถอ่านไฟล์ JSON ได้ กรุณาตรวจสอบว่าเป็นไฟล์สำรองจากระบบนี้',
+                    });
                   } finally {
                     e.target.value = '';
                   }
@@ -934,6 +1081,22 @@ export function PreflightView({
             </label>
           </div>
         </div>
+
+        {backupNotice && (
+          <div
+            className={`rounded-lg border px-3.5 py-2.5 text-xs font-medium ${
+              backupNotice.ok
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                : 'border-rose-200 bg-rose-50 text-rose-800'
+            }`}
+          >
+            {backupNotice.message}
+          </div>
+        )}
+
+        <p className="text-[11px] text-slate-500">
+          รองรับทั้งไฟล์สำรองข้อมูลเต็มรูปแบบและไฟล์ตั้งค่า (.json) รูปแบบเดิม · แนะนำใช้โหมด <strong>รวมข้อมูล (Merge)</strong> เมื่อรับไฟล์อัปเดตจาก รพ.สต. หลายแห่งมารวมที่เครื่องกลาง รพ.ดอนพุด
+        </p>
       </section>
     </div>
   );
