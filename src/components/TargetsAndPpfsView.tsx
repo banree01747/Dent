@@ -1276,6 +1276,7 @@ export function PpfsView({
         records={personErrorRecords}
         resolvedIds={resolvedPersonErrorIds}
         selectedFacility={chartFacilityFilter}
+        onChangeFacility={setChartFacilityFilter}
         isUploadedSource={isUploadedAuditSource}
         onToggleResolved={onTogglePersonErrorResolved}
         rangeFilter={errorRangeFilter}

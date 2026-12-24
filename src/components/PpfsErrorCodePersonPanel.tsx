@@ -1,4 +1,5 @@
 import {
+  Building2,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -17,6 +18,7 @@ interface PpfsErrorCodePersonPanelProps {
   records: File43PersonErrorRecord[];
   resolvedIds: string[];
   selectedFacility: string;
+  onChangeFacility?: (facilityId: string) => void;
   isUploadedSource?: boolean;
   onToggleResolved: (id: string) => void;
   rangeFilter?: ErrorRangeFilter;
@@ -31,6 +33,7 @@ export function PpfsErrorCodePersonPanel({
   records,
   resolvedIds,
   selectedFacility,
+  onChangeFacility,
   isUploadedSource = false,
   onToggleResolved,
   rangeFilter = 'all',
@@ -39,32 +42,63 @@ export function PpfsErrorCodePersonPanel({
 }: PpfsErrorCodePersonPanelProps) {
   const [fileScope, setFileScope] = useState<FileScopeFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [localFacility, setLocalFacility] = useState<string>(selectedFacility);
+  const activeFacility = onChangeFacility ? selectedFacility : localFacility;
   const [localErrorCode, setLocalErrorCode] = useState<string>('all');
   const selectedErrorCode = controlledErrorCode ?? localErrorCode;
   const setSelectedErrorCode = (code: string) => {
     setLocalErrorCode(code);
     onChangeErrorCode?.(code);
   };
+  const handleChangeFacility = (facilityId: string) => {
+    setLocalFacility(facilityId);
+    onChangeFacility?.(facilityId);
+    setSelectedErrorCode('all');
+    setExpandedId(null);
+  };
   const [searchTerm, setSearchTerm] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(
     records[0]?.id ?? null,
   );
 
+  const rangeScopedRecords = useMemo(() => {
+    return records.filter((r) => {
+      if (rangeFilter === 'all') return true;
+      return getNumeric43Info(r.errorCode, r.numericCode).rangeGroup === rangeFilter;
+    });
+  }, [records, rangeFilter]);
+
+  const facilityStats = useMemo(() => {
+    const counts = new Map<string, { total: number; pending: number }>();
+    let allTotal = 0;
+    let allPending = 0;
+    for (const r of rangeScopedRecords) {
+      const isResolved = resolvedIds.includes(r.id);
+      allTotal += 1;
+      if (!isResolved) allPending += 1;
+      const entry = counts.get(r.facilityId) ?? { total: 0, pending: 0 };
+      entry.total += 1;
+      if (!isResolved) entry.pending += 1;
+      counts.set(r.facilityId, entry);
+    }
+    return { counts, allTotal, allPending };
+  }, [rangeScopedRecords, resolvedIds]);
+
+  const activeFacilityObj = DONPHUT_FACILITIES.find(
+    (f) => f.id === activeFacility,
+  );
+
   const enrichedRecords = useMemo(() => {
-    return records
+    return rangeScopedRecords
       .filter((r) =>
-        selectedFacility === 'cup-all' ? true : r.facilityId === selectedFacility,
+        activeFacility === 'cup-all' ? true : r.facilityId === activeFacility,
       )
-      .filter((r) => {
-        if (rangeFilter === 'all') return true;
-        return getNumeric43Info(r.errorCode, r.numericCode).rangeGroup === rangeFilter;
-      })
       .map((r) => ({
         ...r,
         numericCode: getNumeric43Info(r.errorCode, r.numericCode).numericCode,
         resolved: resolvedIds.includes(r.id),
       }));
-  }, [records, resolvedIds, selectedFacility, rangeFilter]);
+  }, [rangeScopedRecords, resolvedIds, activeFacility]);
 
   const fileScopedRecords = useMemo(() => {
     return enrichedRecords.filter((r) => {
@@ -164,6 +198,7 @@ export function PpfsErrorCodePersonPanel({
             วิเคราะห์ข้อผิดพลาด Error Code แฟ้ม 43 (Dental & Service) เจาะลึกรายตัวบุคคล
           </h2>
           <p className="mt-1 text-xs text-slate-500 font-mono tabular-nums">
+            {activeFacilityObj ? `${activeFacilityObj.shortName} · ` : 'ทุกหน่วยบริการ คปสอ.ดอนพุด · '}
             รอแก้ไข {pendingPeopleCount.toLocaleString()} ราย · แฟ้ม DENTAL {dentalCount} ราย · แฟ้ม SERVICE{' '}
             {serviceCount} ราย · ชดเชยกระทบ {pendingLossBaht.toLocaleString()} บาท
             {isUploadedSource
@@ -181,13 +216,95 @@ export function PpfsErrorCodePersonPanel({
             className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 transition-colors whitespace-nowrap"
           >
             <Download className="h-3.5 w-3.5" />
-            ส่งออกรายบุคคล Excel
+            {activeFacilityObj
+              ? `ส่งออก Excel (${activeFacilityObj.shortName})`
+              : 'ส่งออกรายบุคคล Excel'}
           </button>
         </div>
       </div>
 
       {/* File Scope & Status Controls */}
       <div className="no-print border-b border-slate-200 bg-slate-50/70 px-5 py-3 space-y-3">
+        {/* Dedicated Facility (รพ. / รพ.สต.) Filter Row */}
+        <div className="flex flex-col gap-2 border-b border-slate-200/80 pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label
+              htmlFor="error-table-facility-select"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700"
+            >
+              <Building2 className="h-3.5 w-3.5 text-indigo-600 shrink-0" />
+              กรองหน่วยบริการ (รพ. / รพ.สต.)
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                id="error-table-facility-select"
+                value={activeFacility}
+                onChange={(e) => handleChangeFacility(e.target.value)}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none"
+              >
+                <option value="cup-all">
+                  ทุกหน่วยบริการ คปสอ.ดอนพุด (ค้าง {facilityStats.allPending} ราย)
+                </option>
+                {DONPHUT_FACILITIES.map((unit) => {
+                  const st = facilityStats.counts.get(unit.id);
+                  return (
+                    <option key={unit.id} value={unit.id}>
+                      {unit.shortName} (รหัส {unit.hospcode}) — ค้าง {st?.pending ?? 0} ราย
+                    </option>
+                  );
+                })}
+              </select>
+              {activeFacilityObj && (
+                <button
+                  type="button"
+                  onClick={() => handleChangeFacility('cup-all')}
+                  className="text-xs font-semibold text-indigo-700 underline hover:text-indigo-900 whitespace-nowrap"
+                >
+                  ดูทุกหน่วยบริการ
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => handleChangeFacility('cup-all')}
+              className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap font-mono tabular-nums ${
+                activeFacility === 'cup-all'
+                  ? 'border-indigo-600 bg-indigo-600 text-white'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              ทุกหน่วย ({facilityStats.allPending})
+            </button>
+            {DONPHUT_FACILITIES.map((unit) => {
+              const pending = facilityStats.counts.get(unit.id)?.pending ?? 0;
+              const isSelected = activeFacility === unit.id;
+              return (
+                <button
+                  key={unit.id}
+                  type="button"
+                  onClick={() => handleChangeFacility(unit.id)}
+                  className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap font-mono tabular-nums ${
+                    isSelected
+                      ? 'border-indigo-600 bg-indigo-600 text-white'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {unit.shortName} ({pending})
+                </button>
+              );
+            })}
+          </div>
+
+          {activeFacilityObj && (
+            <p className="text-[11px] font-medium text-indigo-700">
+              แสดงเฉพาะรายชื่อผู้รับบริการของ {activeFacilityObj.name} (รหัสหน่วยบริการ {activeFacilityObj.hospcode}) เพื่อให้เจ้าหน้าที่ตรวจสอบและแก้ไขแฟ้ม 43 ได้สะดวก
+            </p>
+          )}
+        </div>
+
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-200/70 p-1">
             {(
@@ -331,7 +448,9 @@ export function PpfsErrorCodePersonPanel({
                 >
                   {records.length === 0
                     ? 'ไม่พบรายการ Error Code แฟ้ม 43 รายบุคคลในชุดข้อมูลนี้'
-                    : 'ไม่พบรายบุคคลที่ตรงกับเงื่อนไขการค้นหาหรือตัวกรอง Error Code'}
+                    : activeFacilityObj && enrichedRecords.length === 0
+                      ? `ไม่พบรายชื่อผู้รับบริการติด Error Code ใน ${activeFacilityObj.shortName}`
+                      : 'ไม่พบรายบุคคลที่ตรงกับเงื่อนไขการค้นหาหรือตัวกรอง Error Code'}
                 </td>
               </tr>
             ) : (
