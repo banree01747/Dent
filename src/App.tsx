@@ -18,6 +18,7 @@ import { DrilldownModal } from './components/DrilldownModal';
 import { DualSourceReconcileView } from './components/DualSourceReconcileView';
 import { ExecutiveSummaryView } from './components/ExecutiveSummaryView';
 import { FacilityComparisonTable } from './components/FacilityComparisonTable';
+import { HdcConnectionModal } from './components/HdcConnectionModal';
 import { KpiCard } from './components/KpiCard';
 import { LineSummaryModal } from './components/LineSummaryModal';
 import { MonthlyChart } from './components/MonthlyChart';
@@ -212,6 +213,8 @@ export default function App() {
 
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [lastSyncError, setLastSyncError] = useState<string | null>(null);
+  const [hdcStatusModalOpen, setHdcStatusModalOpen] = useState(false);
   const [drilldownState, setDrilldownState] = useState<{
     kpi: DentalKpiComputed;
     mode: 'all' | 'pending';
@@ -369,6 +372,7 @@ export default function App() {
   const handleSyncHdc = async () => {
     setIsSyncing(true);
     setSyncMessage(null);
+    setLastSyncError(null);
     try {
       const mappings = DENTAL_KPI_DEFINITIONS.map((k) => ({
         kpiId: k.id,
@@ -474,7 +478,10 @@ export default function App() {
           'เซิร์ฟเวอร์ MOPH HDC Open Data ไม่ตอบสนองในขณะนี้ — ระบบใช้ข้อมูลแคช/ฐานอ้างอิง คปสอ.ดอนพุด อัตโนมัติ',
         );
       }
-    } catch {
+    } catch (err) {
+      const errDetail =
+        err instanceof Error ? err.message : 'ไม่สามารถติดต่อเซิร์ฟเวอร์ Proxy / MOPH HDC Open Data ได้';
+      setLastSyncError(errDetail);
       const nextSettings: DashboardSettings = {
         ...settings,
         lastSyncAt: new Date().toISOString(),
@@ -547,6 +554,7 @@ export default function App() {
   const { dateStr, timeStr } = formatThaiDateTime(nowDate);
   const currentMeta = SECTION_META[activeSection];
   const currentSyncRecords = hdcCache[fiscalYear]?.syncRecords ?? [];
+  const syncErrorCount = currentSyncRecords.filter((r) => !r.ok).length;
 
   const filteredKpisForSection = useMemo(() => {
     if (activeSection === 'age_0_5') {
@@ -623,8 +631,9 @@ export default function App() {
                 <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                   <button
                     type="button"
-                    onClick={() => setActiveSection('preflight')}
-                    className={`inline-flex items-center gap-1.5 font-medium hover:underline whitespace-nowrap shrink-0 transition-colors ${
+                    onClick={() => setHdcStatusModalOpen(true)}
+                    title="คลิกเพื่อดูรายละเอียดการเชื่อมต่อ HDC และคำแนะนำการแก้ไข"
+                    className={`inline-flex items-center gap-1.5 font-medium hover:underline whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                       isSyncing
                         ? 'text-indigo-700'
                         : settings.lastSyncStatus === 'connected'
@@ -653,9 +662,9 @@ export default function App() {
                         : settings.lastSyncStatus === 'connected'
                           ? 'HDC: เชื่อมต่อแล้ว'
                           : settings.lastSyncStatus === 'partial'
-                            ? 'HDC: เชื่อมต่อบางส่วน (ไม่พบแถว อ.ดอนพุด บางตาราง)'
+                            ? `HDC: เชื่อมต่อบางส่วน${syncErrorCount > 0 ? ` (พบ ${syncErrorCount} error)` : ' (ไม่พบแถว อ.ดอนพุด บางตาราง)'}`
                             : settings.lastSyncStatus === 'fallback'
-                              ? 'HDC: เชื่อมต่อไม่ได้ (ใช้ข้อมูลสำรอง)'
+                              ? `HDC: เชื่อมต่อไม่ได้${syncErrorCount > 0 ? ` (พบ ${syncErrorCount} error)` : ' (ใช้ข้อมูลสำรอง)'}`
                               : 'HDC: ยังไม่ได้ซิงค์ (แสดงข้อมูลฐานอ้างอิง)'}
                     </span>
                   </button>
@@ -1222,6 +1231,19 @@ export default function App() {
         ppfs={activePpfsActivities}
         personErrorRecords={activePersonErrorRecords}
         resolvedPersonErrorIds={resolvedPersonErrorIds}
+      />
+
+      <HdcConnectionModal
+        open={hdcStatusModalOpen}
+        onClose={() => setHdcStatusModalOpen(false)}
+        settings={settings}
+        fiscalYear={fiscalYear}
+        syncRecords={currentSyncRecords}
+        isSyncing={isSyncing}
+        lastSyncError={lastSyncError}
+        onSyncHdc={handleSyncHdc}
+        onOpenPreflight={() => setActiveSection('preflight')}
+        onOpenAdmin={() => setActiveSection('admin')}
       />
     </div>
   );
