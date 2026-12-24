@@ -315,17 +315,31 @@ export function normalizeHdcRowsToFacilityMetrics(
 
   const aggregated = new Map<string, KpiFacilityMetric>();
 
+  const resolveFacilityIdByArea = (hosp: string, areacode: string): string | undefined => {
+    const direct = reverseHospMap.get(hosp);
+    if (direct) return direct;
+    // รองรับรหัสหน่วยบริการจริงบน MOPH Open Data ในเขต อ.ดอนพุด (1907)
+    if (areacode.startsWith('190701')) {
+      return hosp === '10812' ? '10812' : '04321';
+    }
+    if (areacode.startsWith('190702')) return '04322';
+    if (areacode.startsWith('190703')) return '04323';
+    if (areacode.startsWith('190704')) return '04324';
+    return undefined;
+  };
+
   for (const row of rows) {
     const hosp = String(row[hospKey] ?? row.hospcode ?? '').trim();
-    const unitId = reverseHospMap.get(hosp);
+    const area = String(row.areacode ?? row.ampurcode ?? row.tamboncode ?? '').trim();
+    const unitId = resolveFacilityIdByArea(hosp, area);
     if (!unitId) continue;
 
-    const targetVal = Number(
-      row[denKey] ?? row.target ?? row.b_target ?? row.total ?? row.pop ?? 0,
-    );
-    const resultVal = Number(
-      row[numKey] ?? row.result ?? row.a_result ?? row.patient ?? row.visit ?? 0,
-    );
+    const rawDen =
+      row[denKey] ?? row.target ?? row.b_target ?? row.total ?? row.pop;
+    const rawNum =
+      row[numKey] ?? row.result ?? row.a_result ?? row.patient ?? row.visit;
+    const targetVal = Number(rawDen ?? 0);
+    const resultVal = Number(rawNum ?? 0);
 
     if (Number.isNaN(targetVal) && Number.isNaN(resultVal)) continue;
 

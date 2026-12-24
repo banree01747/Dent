@@ -28,6 +28,10 @@ import {
   HdcSyncRecord,
 } from '../types/dental';
 import {
+  fetchHdcCatalogWithFallback,
+  queryHdcSingleWithFallback,
+} from '../utils/hdcClient';
+import {
   applyWorkspaceSnapshotJson,
   buildWorkspaceSnapshot,
   getDefaultColumnMapping,
@@ -384,12 +388,7 @@ export function PreflightView({
   const loadCatalog = async (q: string) => {
     setCatalogLoading(true);
     try {
-      const resp = await fetch(`/api/hdc/catalog?q=${encodeURIComponent(q)}`);
-      if (!resp.ok) return;
-      const data = (await resp.json()) as {
-        liveCatalogConnected: boolean;
-        tables: HdcCatalogEntry[];
-      };
+      const data = await fetchHdcCatalogWithFallback(q);
       setCatalogEntries(data.tables ?? []);
       setCatalogLiveOk(Boolean(data.liveCatalogConnected));
     } catch {
@@ -415,34 +414,25 @@ export function PreflightView({
     const tableName =
       draft.tableMappings[mappingKpiId] ??
       DENTAL_KPI_DEFINITIONS.find((k) => k.id === mappingKpiId)?.defaultTableName ??
-      's_dental_caries_free_05';
+      's_dental_caries_free';
     try {
-      const resp = await fetch('/api/hdc/query', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          tableName,
-          year: fiscalYear,
-          province: draft.provinceCode,
-          district: draft.districtCode,
-          hospcodes: Object.values(draft.hospcodes),
-          limit: 5,
-        }),
+      const data = await queryHdcSingleWithFallback({
+        tableName,
+        year: fiscalYear,
+        province: draft.provinceCode,
+        district: draft.districtCode,
+        hospcodes: Object.values(draft.hospcodes),
+        limit: 5,
       });
-      const data = (await resp.json()) as {
-        ok: boolean;
-        detectedColumns?: string[];
-        sampleRecords?: Array<Record<string, unknown>>;
-        totalProvinceRecords?: number;
-        error?: string;
-      };
       if (Array.isArray(data.detectedColumns) && data.detectedColumns.length > 0) {
         setDetectedCols(data.detectedColumns);
       }
       setSampleJsonRows(data.sampleRecords ?? []);
       if (data.ok) {
+        const modeSuffix =
+          data.connectionMode === 'direct_browser' ? ' (เชื่อมต่อตรงจากเบราว์เซอร์)' : '';
         setProbeNotice(
-          `ดึงโครงสร้างตาราง ${tableName} สำเร็จ (${data.totalProvinceRecords ?? 0} แถวระดับจังหวัด) — เลือกคอลัมน์ด้านล่างแล้วกดบันทึก`,
+          `ดึงโครงสร้างตาราง ${tableName} สำเร็จ (${data.totalProvinceRecords ?? 0} แถวระดับจังหวัด)${modeSuffix} — เลือกคอลัมน์ด้านล่างแล้วกดบันทึก`,
         );
       } else {
         setProbeNotice(

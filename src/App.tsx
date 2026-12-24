@@ -57,6 +57,10 @@ import {
 } from './utils/computeDashboard';
 import { exportDentalExcelReport } from './utils/exportReport';
 import {
+  HdcConnectionMode,
+  syncHdcBatchWithFallback,
+} from './utils/hdcClient';
+import {
   getDefaultSettings,
   getEffectiveFacilities,
   HdcCachedYearData,
@@ -214,6 +218,8 @@ export default function App() {
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [lastSyncError, setLastSyncError] = useState<string | null>(null);
+  const [hdcConnectionMode, setHdcConnectionMode] =
+    useState<HdcConnectionMode | null>(null);
   const [hdcStatusModalOpen, setHdcStatusModalOpen] = useState(false);
   const [drilldownState, setDrilldownState] = useState<{
     kpi: DentalKpiComputed;
@@ -380,35 +386,15 @@ export default function App() {
       }));
       const hospcodes = Object.values(settings.hospcodes);
 
-      const response = await fetch('/api/hdc/sync-batch', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          year: fiscalYear,
-          province: settings.provinceCode,
-          district: settings.districtCode,
-          hospcodes,
-          mappings,
-        }),
+      const data = await syncHdcBatchWithFallback({
+        year: fiscalYear,
+        province: settings.provinceCode,
+        district: settings.districtCode,
+        hospcodes,
+        mappings,
       });
 
-      if (!response.ok) {
-        throw new Error(`Proxy error ${response.status}`);
-      }
-
-      const data = (await response.json()) as {
-        ok: boolean;
-        fetchedAt: string;
-        results: Array<{
-          kpiId: string;
-          tableName: string;
-          ok: boolean;
-          status: number;
-          totalProvinceRecords: number;
-          donphutRecords: Array<Record<string, unknown>>;
-          error?: string;
-        }>;
-      };
+      setHdcConnectionMode(data.connectionMode);
 
       const syncRecords: HdcSyncRecord[] = data.results.map((r) => ({
         kpiId: r.kpiId,
@@ -426,14 +412,14 @@ export default function App() {
 
       for (const r of data.results) {
         if (r.ok && r.donphutRecords.length > 0) {
+          liveTablesWithRows += 1;
           const normalized = normalizeHdcRowsToFacilityMetrics(
             r.donphutRecords,
             settings.hospcodes,
             settings.columnMappings[r.kpiId],
           );
-          if (normalized && normalized.length > 0) {
+          if (normalized && normalized.some((m) => m.denominator > 0)) {
             parsedMetrics[r.kpiId] = normalized;
-            liveTablesWithRows += 1;
           }
         }
       }
@@ -450,8 +436,9 @@ export default function App() {
       saveHdcCache(nextCache);
 
       const anyApiOk = data.results.some((r) => r.ok);
+      const allApiOk = data.results.length > 0 && data.results.every((r) => r.ok);
       const nextStatus: DashboardSettings['lastSyncStatus'] =
-        liveTablesWithRows > 0
+        allApiOk && liveTablesWithRows > 0
           ? 'connected'
           : anyApiOk
             ? 'partial'
@@ -465,13 +452,26 @@ export default function App() {
       setSettings(nextSettings);
       saveSettings(nextSettings);
 
-      if (liveTablesWithRows > 0) {
+      const modeText =
+        data.connectionMode === 'direct_browser'
+          ? ' (เชื่อมต่อตรงจากเบราว์เซอร์)'
+          : '';
+
+      if (allApiOk && liveTablesWithRows > 0) {
         setSyncMessage(
-          `ซิงค์ข้อมูล HDC ปีงบ ${fiscalYear} สำเร็จ (${liveTablesWithRows} ตารางพบข้อมูล อ.ดอนพุด)`,
+          `ซิงค์ข้อมูล HDC ปีงบ ${fiscalYear} สำเร็จทั้งหมด (${liveTablesWithRows} ตารางพบข้อมูล อ.ดอนพุด)${modeText}`,
+        );
+      } else if (liveTablesWithRows > 0) {
+        const failedCount = data.results.filter((r) => !r.ok).length;
+        setSyncMessage(
+          `เชื่อมต่อ MOPH HDC สำเร็จ${modeText}: ดึงข้อมูล อ.ดอนพุด ได้ ${liveTablesWithRows} ตาราง` +
+            (failedCount > 0
+              ? ` (อีก ${failedCount} ตารางยังไม่พบชื่อตารางบน Open Data — คลิกสถานะ HDC เพื่อดูรายละเอียด)`
+              : ''),
         );
       } else if (anyApiOk) {
         setSyncMessage(
-          `เชื่อมต่อ MOPH HDC Open Data สำเร็จ แต่ยังไม่มีแถวข้อมูลตรงกับรหัส อ.ดอนพุด ในปีงบ ${fiscalYear} — ระบบแสดงข้อมูลฐานอ้างอิงให้ตรวจสอบต่อ`,
+          `เชื่อมต่อ MOPH HDC Open Data สำเร็จ${modeText} แต่ยังไม่มีแถวข้อมูลตรงกับรหัส อ.ดอนพุด (${settings.districtCode}) ในปีงบ ${fiscalYear} — ระบบแสดงข้อมูลฐานอ้างอิงให้ตรวจสอบต่อ`,
         );
       } else {
         setSyncMessage(
@@ -1241,6 +1241,7 @@ export default function App() {
         syncRecords={currentSyncRecords}
         isSyncing={isSyncing}
         lastSyncError={lastSyncError}
+        connectionMode={hdcConnectionMode}
         onSyncHdc={handleSyncHdc}
         onOpenPreflight={() => setActiveSection('preflight')}
         onOpenAdmin={() => setActiveSection('admin')}

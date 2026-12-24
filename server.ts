@@ -351,7 +351,7 @@ async function startServer() {
       tableName,
       year = '2569',
       province = '19',
-      district = '1906',
+      district = '1907',
       hospcodes = ['10812', '04321', '04322', '04323', '04324'],
       limit = 1500,
       offset = 0,
@@ -368,7 +368,7 @@ async function startServer() {
     }
 
     const provinceCode = /^\d{2}$/.test(String(province)) ? String(province) : '19';
-    const districtCode = /^\d{4}$/.test(String(district)) ? String(district) : '1906';
+    const districtCode = /^\d{4}$/.test(String(district)) ? String(district) : '1907';
     const safeHospcodes = Array.isArray(hospcodes) ? hospcodes.map(String) : [];
 
     const result = await fetchHdcReport({

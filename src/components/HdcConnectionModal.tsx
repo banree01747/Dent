@@ -12,6 +12,7 @@ import {
 import { useEffect, useMemo } from 'react';
 import { DENTAL_KPI_DEFINITIONS } from '../data/donphutData';
 import { DashboardSettings, FiscalYear, HdcSyncRecord } from '../types/dental';
+import { HdcConnectionMode } from '../utils/hdcClient';
 
 interface HdcConnectionModalProps {
   open: boolean;
@@ -21,6 +22,7 @@ interface HdcConnectionModalProps {
   syncRecords: HdcSyncRecord[];
   isSyncing: boolean;
   lastSyncError: string | null;
+  connectionMode?: HdcConnectionMode | null;
   onSyncHdc: () => void;
   onOpenPreflight: () => void;
   onOpenAdmin: () => void;
@@ -45,6 +47,7 @@ export function HdcConnectionModal({
   syncRecords,
   isSyncing,
   lastSyncError,
+  connectionMode,
   onSyncHdc,
   onOpenPreflight,
   onOpenAdmin,
@@ -79,6 +82,7 @@ export function HdcConnectionModal({
 
   const recommendations = useMemo<FixTip[]>(() => {
     const tips: FixTip[] = [];
+    const hasProxy404 = Boolean(lastSyncError && lastSyncError.includes('404'));
     const has400 = summary.failedRecords.some(
       (r) => r.status === 400 || (r.error ?? '').includes('ไม่พบตาราง'),
     );
@@ -89,8 +93,18 @@ export function HdcConnectionModal({
         (r.error ?? '').includes('จำกัดการเรียก'),
     );
     const hasNetwork =
-      Boolean(lastSyncError) ||
+      (Boolean(lastSyncError) && !hasProxy404) ||
       summary.failedRecords.some((r) => r.status >= 500 || r.status === 0);
+
+    if (hasProxy404) {
+      tips.push({
+        title: 'พบ Proxy error 404 จากเซิร์ฟเวอร์กลาง (แนะนำกดซิงค์ HDC ใหม่)',
+        detail:
+          'หน้าเว็บที่เปิดอยู่อาจกำลังรันแบบ Static Preview ที่ไม่มี Backend Proxy — ระบบได้เพิ่มการเชื่อมต่อตรงเข้า MOPH Open Data จากเบราว์เซอร์อัตโนมัติแล้ว กรุณากด "ซิงค์ HDC ใหม่" ด้านล่างเพื่อดึงข้อมูลทันที',
+        action: 'sync',
+        actionLabel: 'ซิงค์ HDC ใหม่ทันที',
+      });
+    }
 
     if (syncRecords.length === 0 && !lastSyncError) {
       tips.push({
@@ -116,9 +130,9 @@ export function HdcConnectionModal({
 
     if (has400) {
       tips.push({
-        title: 'พบ Error HTTP 400 (ไม่พบชื่อตารางบน MOPH Open Data)',
+        title: 'บางตารางตอบกลับ HTTP 400 (ไม่พบชื่อตารางบน MOPH Open Data)',
         detail:
-          'ตรวจสอบและเปลี่ยนชื่อ tableName ให้ตรงกับตารางจริงที่เปิดให้ดึงข้อมูล เช่น s_dental_caries_free หรือ s_dental_12 หากตารางนั้นยังไม่เปิดใช้งานสาธารณะ สามารถนำเข้าข้อมูลจาก HOSxP/JHCIS หรือกรอกตัวเลขโดยตรงในหน้าผู้ดูแลระบบได้',
+          'ตารางที่ยืนยันใช้งานได้จริงบน MOPH Open Data คือ s_dental_caries_free และ s_dental_12 ส่วนตัวชี้วัดอื่นที่ MOPH ยังไม่เปิดชื่อตารางสาธารณะ สามารถเปลี่ยนชื่อตารางในหน้าตั้งค่า หรือกรอกตัวเลข/นำเข้าไฟล์ HOSxP ในหน้าผู้ดูแลระบบได้',
         action: 'admin',
         actionLabel: 'แก้ชื่อตาราง / กรอกข้อมูลเอง',
       });
@@ -128,7 +142,7 @@ export function HdcConnectionModal({
       tips.push({
         title: 'พบ Error HTTP 429 หรือหน้าตรวจสอบ Cloudflare ชั่วคราว',
         detail:
-          'เซิร์ฟเวอร์ MOPH Open Data จำกัดความถี่ในการเรียก API กรุณารอ 10–15 วินาทีแล้วกด "ซิงค์ HDC ใหม่" อีกครั้ง ระบบจะหน่วงเวลาเรียกทีละตารางและใช้แคช 5 นาทีช่วยลดการชนลิมิตให้โดยอัตโนมัติ',
+          'เซิร์ฟเวอร์ MOPH Open Data จำกัดความถี่ในการเรียก API กรุณารอ 10–15 วินาทีแล้วกด "ซิงค์ HDC ใหม่" อีกครั้ง ระบบจะหน่วงเวลาเรียกทีละตารางและใช้แคชช่วยลดการชนลิมิตให้โดยอัตโนมัติ',
         action: 'sync',
         actionLabel: 'ลองซิงค์ใหม่อีกครั้ง',
       });
@@ -136,9 +150,9 @@ export function HdcConnectionModal({
 
     if (hasNetwork) {
       tips.push({
-        title: 'ไม่สามารถติดต่อเซิร์ฟเวอร์ MOPH Open Data ได้ (Timeout / 5xx)',
+        title: 'ไม่สามารถติดต่อเซิร์ฟเวอร์ MOPH Open Data ได้ (Timeout / CORS / 5xx)',
         detail:
-          'อาจเกิดจากเซิร์ฟเวอร์กระทรวงฯ ปิดปรับปรุงชั่วคราวหรืออินเทอร์เน็ตขัดข้อง ระหว่างนี้แดชบอร์ดจะแสดงข้อมูลแคชและฐานอ้างอิง คปสอ.ดอนพุด แทนโดยอัตโนมัติ สามารถลองซิงค์ใหม่ภายหลังได้',
+          'อาจเกิดจากเซิร์ฟเวอร์กระทรวงฯ ปิดปรับปรุงชั่วคราวหรือเครือข่ายจำกัดการเชื่อมต่อ ระหว่างนี้แดชบอร์ดจะแสดงข้อมูลแคชและฐานอ้างอิง คปสอ.ดอนพุด แทนโดยอัตโนมัติ สามารถลองซิงค์ใหม่ภายหลังได้',
         action: 'sync',
         actionLabel: 'ลองเชื่อมต่อใหม่',
       });
@@ -169,30 +183,25 @@ export function HdcConnectionModal({
   const statusMeta = isSyncing
     ? {
         label: 'กำลังเชื่อมต่อข้อมูล MOPH HDC...',
-        badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
         icon: <RefreshCw className="h-4 w-4 animate-spin text-indigo-600 shrink-0" />,
       }
     : settings.lastSyncStatus === 'connected'
       ? {
           label: 'เชื่อมต่อ HDC สำเร็จ',
-          badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
           icon: <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />,
         }
       : settings.lastSyncStatus === 'partial'
         ? {
-            label: 'เชื่อมต่อบางส่วน (พบปัญหาบางตารางหรือไม่มีแถว อ.ดอนพุด)',
-            badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+            label: 'เชื่อมต่อบางส่วน (พบข้อมูลบางตาราง หรือบางตารางไม่พบข้อมูล อ.ดอนพุด)',
             icon: <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />,
           }
         : settings.lastSyncStatus === 'fallback'
           ? {
               label: 'เชื่อมต่อ HDC ไม่ได้ (ใช้ข้อมูลสำรอง/แคช)',
-              badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
               icon: <WifiOff className="h-4 w-4 text-rose-600 shrink-0" />,
             }
           : {
               label: 'ยังไม่ได้ซิงค์ (แสดงข้อมูลฐานอ้างอิง)',
-              badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
               icon: <Database className="h-4 w-4 text-slate-600 shrink-0" />,
             };
 
@@ -243,15 +252,28 @@ export function HdcConnectionModal({
           {/* Connection Metadata Grid */}
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
-              <div className="text-[11px] text-slate-500">ปลายทาง API (Endpoint)</div>
+              <div className="text-[11px] text-slate-500">ปลายทาง API & ช่องทางเชื่อมต่อ</div>
               <div className="mt-0.5 truncate font-mono text-xs font-medium text-slate-800">
                 https://opendata.moph.go.th/api/report_data
+              </div>
+              <div className="mt-1 text-[11px] text-slate-500">
+                ช่องทาง:{' '}
+                <span className="font-medium text-slate-700">
+                  {connectionMode === 'direct_browser'
+                    ? 'Direct Browser API (เชื่อมต่อตรง)'
+                    : connectionMode === 'proxy'
+                      ? 'Backend Proxy (/api/hdc)'
+                      : 'อัตโนมัติ (Proxy พร้อม Direct Fallback)'}
+                </span>
               </div>
             </div>
             <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
               <div className="text-[11px] text-slate-500">ขอบเขตพื้นที่ & ปีงบประมาณ</div>
               <div className="mt-0.5 font-mono text-xs font-medium text-slate-800 tabular-nums">
                 จ.สระบุรี ({settings.provinceCode}) · อ.ดอนพุด ({settings.districtCode}) · ปีงบ {fiscalYear}
+              </div>
+              <div className="mt-1 text-[11px] text-slate-500">
+                รพ./รพ.สต. ที่จับคู่: {Object.values(settings.hospcodes).join(', ')}
               </div>
             </div>
           </div>
